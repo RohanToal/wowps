@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { sampleChat, sampleDoc, SAMPLES } from "@/engine/samples";
+import { allAsks, FOLLOW_UP_IDS } from "@/engine/followups";
+import { sampleDoc, sampleFollowUps, SAMPLES, sampleView } from "@/engine/samples";
 import type { Features, ReportView } from "@/shared";
 import { BackendProvider } from "@/ui/backend";
 import { http } from "@/ui/http";
+import { FollowUps } from "@/ui/FollowUps";
 import { Faq, Privacy } from "@/ui/Info";
 import { Landing } from "@/ui/Landing";
 import { NavContext, type LinkProps, type Nav } from "@/ui/nav";
@@ -80,8 +82,9 @@ describe("a report page, drawn on the server", () => {
 
 describe("the other pages, drawn on the server", () => {
   it("say what this copy of the site really does", () => {
-    const front = (f: Partial<Features>) => draw(<Landing features={{ ...features, ...f }} excerpt={sampleDoc(quiz)} />);
+    const front = (f: Partial<Features>) => draw(<Landing features={{ ...features, ...f }} excerpt={{ doc: sampleDoc(quiz), people: ["Dev", "Ines"], messages: 143, date: 0 }} />);
     expect(front({})).toContain("Free, and there’s no account to make.");
+    expect(front({})).toContain("Frank, on 143 made-up messages between Dev and Ines");
     expect(front({ ai: false })).toContain("No AI is connected");
     expect(front({ keepDays: 3, keepHoursUnused: 24 })).toContain("deleted 3 days after your last report, or after 24 hours");
     expect(draw(<Privacy features={features} />)).toContain("Your email address, if you leave one");
@@ -89,18 +92,41 @@ describe("the other pages, drawn on the server", () => {
     expect(draw(<Faq features={features} />)).toContain("Every report is free and whole");
   });
 
+  it("show every follow-up, with the questions it asks", () => {
+    const [front, all] = [draw(<Landing features={features} excerpt={{ doc, people: [], messages: 1, date: 0 }} />), draw(<FollowUps samples={sampleFollowUps()} />)];
+    const scene = { kind: "love", other: "Sam", reported: true } as const;
+    for (const id of FOLLOW_UP_IDS) {
+      expect(front).toContain(`href="/follow-ups#${id}"`);
+      expect(all).toContain(`id="${id}"`);
+      for (const ask of allAsks(id, scene)) if (ask.id !== "off") expect(all).toContain(ask.question);
+    }
+    expect(all).toContain("Yes; sometimes; or no, I’m curious.");
+    expect(all).toContain("You, Sam or about the same.");
+    expect(all).toContain("Up to three: plans, time, money, slow answers, other people, things at home, how something was said or we don’t. Or in your own words.");
+    for (const page of [front, all]) expect(page).not.toMatch(/unlock|premium|upgrade|subscri/i);
+  });
+
   it("open the setup where the address says", () => {
     expect(draw(<Setup />)).toContain("What kind of chat is it?");
     expect(draw(<Setup kind="family" />)).toContain("Where is it?");
   });
 
-  it("show the samples whole", () => {
+  it("show the samples whole, with whatever was asked first", () => {
+    const by = new Set<string>();
     for (const sample of SAMPLES) {
-      const html = draw(
-        <SampleScreen slug={sample.slug} writer={sample.writer} doc={sampleDoc(sample)} chat={sampleChat(sample)} other={{ slug: "x", title: "y", teaser: "z" }} />,
-      );
-      expect(html).toContain(sampleDoc(sample).title);
-      expect(html).toContain("The people and the chat are made up.");
+      for (const about of [null, ...sample.more.map((m) => m.about)]) {
+        const view = sampleView(sample.slug, about)!;
+        const html = draw(<SampleScreen {...view} />);
+        expect(html).toContain(view.doc.title);
+        expect(html).toContain("The people and the chat are made up.");
+        for (const a of view.answers) expect(html).toContain(a.question);
+        for (const r of view.rest) expect(html).toContain(`href="/samples/${sample.slug}${r.about ? `/${r.about}` : ""}"`);
+        by.add(view.writer);
+      }
     }
+    expect([...by].sort()).toEqual(["bruce", "frank", "margot"]);
+    expect(sampleView("nora-and-eli", "nonsense")).toBeNull();
+    expect(sampleView("nobody")).toBeNull();
+    expect(draw(<FollowUps samples={sampleFollowUps()} />)).toContain("Read one by Margot");
   });
 });

@@ -30,7 +30,7 @@ export function facts(chat: Chat, stats: Stats, from = 0): string[] {
       p.answered > 0 && `was first to answer in ${p.answered}`,
       p.replyMinutes !== null && `usually takes ${duration(p.replyMinutes)} to answer when the other one starts`,
       p.chased > 0 && `wrote again after an hour or more with no answer: ${p.chased}`,
-      p.questions > 0 && `${p.questions} messages with a question`,
+      p.questions > 0 && `${p.questions} messages with a question mark`,
       p.laughs > 0 && `laughed in ${p.laughs}`,
       p.sorries > 0 && `said sorry in ${p.sorries}`,
       p.loves > 0 && `said "love you" in ${p.loves}`,
@@ -89,6 +89,6 @@ export function compared(parts: Part[]): string[] {
     const me = stats.people[chat.me];
     const in100 = (n: number) => Math.round((n / Math.max(me.messages, 1)) * 100);
     const started = me.started / Math.max(stats.conversations, 1);
-    return `${chat.people[chat.me].name} in ${name}: ${percent(me.share)} of the messages, where an even share would be ${percent(1 / chat.people.length)}; started ${percent(started)} of the conversations${me.replyMinutes === null ? "" : `; usually takes ${duration(me.replyMinutes)} to answer`}; ${(me.words / Math.max(me.messages, 1)).toFixed(1)} words a message. In every 100 of their messages: ${in100(me.questions)} ask something, ${in100(me.laughs)} laugh, ${in100(me.sorries)} say sorry, ${in100(me.nights)} are sent between midnight and 5am.`;
+    return `${chat.people[chat.me].name} in ${name}: ${percent(me.share)} of the messages, where an even share would be ${percent(1 / chat.people.length)}; started ${percent(started)} of the conversations${me.replyMinutes === null ? "" : `; usually takes ${duration(me.replyMinutes)} to answer`}; ${(me.words / Math.max(me.messages, 1)).toFixed(1)} words a message. In every 100 of their messages: ${in100(me.questions)} have a question mark, ${in100(me.laughs)} laugh, ${in100(me.sorries)} say sorry, ${in100(me.nights)} are sent between midnight and 5am.`;
   });
 }

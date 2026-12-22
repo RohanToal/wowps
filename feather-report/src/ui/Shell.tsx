@@ -46,6 +46,7 @@ export function Footer() {
         <Link href="/setup">Show Frank a chat</Link>
         <Link href="/samples/nora-and-eli">Sample: a couple</Link>
         <Link href="/samples/quizteama-aguilera">Sample: a group</Link>
+        <Link href="/follow-ups">Follow-up reports</Link>
         <Link href="/chats">Your chats</Link>
         <Link href="/faq">Questions</Link>
         <Link href="/privacy">Privacy</Link>

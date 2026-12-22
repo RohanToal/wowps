@@ -27,6 +27,8 @@
   --shade: rgb(90 20 20 / 0.16);
   --sky: #bcd8ee;
   --focus: #1747c0;
+  --album: #1e1b24;
+  --on-album: #fbe9e6;
 
   /* Chart colours, checked for contrast and colour blindness against --paper. */
   --s0: var(--ink-2);
@@ -56,6 +58,7 @@
     --shade: rgb(0 0 0 / 0.35);
     --sky: #22364e;
     --focus: #9cc2ff;
+    --album: #170e16;
     --s0: var(--ink-2);
     --s1: #ff5a4a;
     --s2: #5b9bd8;
@@ -83,6 +86,7 @@
   --shade: rgb(0 0 0 / 0.35);
   --sky: #22364e;
   --focus: #9cc2ff;
+  --album: #170e16;
   --s0: var(--ink-2);
   --s1: #ff5a4a;
   --s2: #5b9bd8;
@@ -776,6 +780,117 @@ fieldset {
   }
 }
 
+/* ---------- Every follow-up ---------- */
+
+.all-reports {
+  padding-top: 18px;
+}
+
+.all-reports > .lead {
+  margin: 18px 0 0;
+}
+
+.all-reports > .lead + p {
+  margin-top: 12px;
+}
+
+.unbroken {
+  white-space: nowrap;
+}
+
+.for-whom {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 26px;
+}
+
+.for-whom + .small {
+  margin-top: 10px;
+}
+
+.for-whom button {
+  min-height: 44px;
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--paper);
+}
+
+.for-whom [aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.reports {
+  margin-top: 34px;
+}
+
+.reports > li {
+  display: grid;
+  align-items: start;
+  gap: 14px 22px;
+  padding-block: 26px 28px;
+  border-top: 3px solid var(--ink);
+  scroll-margin-top: 12px;
+}
+
+.reports h2,
+.also-asked h2 {
+  font-size: 1.6rem;
+}
+
+.reports h2 + p {
+  margin-top: 6px;
+}
+
+.reports .more {
+  margin-top: 12px;
+}
+
+.reports dl,
+.also-asked dl {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.also-asked dl + dl {
+  margin-top: 12px;
+}
+
+.reports dt,
+.also-asked dt {
+  font-weight: 650;
+}
+
+.reports dd,
+.also-asked dd {
+  color: var(--ink-2);
+}
+
+.also-asked {
+  padding-top: 26px;
+  border-top: 3px solid var(--ink);
+}
+
+.all-reports > .actions {
+  margin-top: 40px;
+}
+
+@media (min-width: 640px) {
+  .reports > li {
+    grid-template-columns: 92px 1fr;
+  }
+
+  .reports dl > div,
+  .also-asked dl > div {
+    display: grid;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
+    gap: 24px;
+  }
+}
+
 /* ---------- Landing ---------- */
 
 .landing > section {
@@ -792,6 +907,101 @@ fieldset {
 
 .band.sheet-white {
   background: var(--paper);
+}
+
+/* Black pages, like the ones collectors use. */
+.band.album {
+  background: var(--album);
+  color: var(--on-album);
+}
+
+.album p {
+  max-width: 36em;
+  margin-top: 16px;
+}
+
+.stamps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+  margin-block: 30px 34px;
+}
+
+.stamps a {
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  height: 100%;
+  text-decoration: none;
+}
+
+.stamps .stamp {
+  width: 100% !important;
+  transition: rotate 0.18s;
+}
+
+.stamps a:hover .stamp {
+  rotate: -2.5deg;
+}
+
+.stamps b {
+  font: 400 1rem/1.2 var(--display);
+  text-wrap: balance;
+}
+
+@media (max-width: 380px) {
+  .stamps {
+    gap: 12px 10px;
+  }
+
+  .stamps a {
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .stamps b {
+    font-size: 0.90625rem;
+  }
+}
+
+@media (max-width: 340px) {
+  .stamps {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (min-width: 640px) {
+  .stamps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 26px 24px;
+  }
+
+  .stamps a {
+    grid-template-columns: 56px minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .stamps b {
+    font-size: 1.0625rem;
+  }
+}
+
+@media (min-width: 760px) {
+  .stamps a {
+    grid-template-columns: 76px minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .stamps b {
+    font-size: 1.1875rem;
+  }
+}
+
+@media (min-width: 960px) {
+  .stamps {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 .landing > .hero {
@@ -1022,6 +1232,7 @@ fieldset {
 
 .last p {
   margin: 12px 0 22px;
+  text-wrap: balance;
 }
 
 @media (min-width: 760px) {
@@ -1294,6 +1505,12 @@ fieldset {
   justify-content: flex-end;
   gap: 6px;
   margin-top: 4px;
+}
+
+/* A white bird on white paper needs an edge to be seen by. */
+.verdict footer svg {
+  --edge: color-mix(in srgb, var(--pen) 50%, var(--paper));
+  filter: drop-shadow(1px 0 0 var(--edge)) drop-shadow(-1px 0 0 var(--edge)) drop-shadow(0 1px 0 var(--edge)) drop-shadow(0 -1px 0 var(--edge));
 }
 
 .verdict footer .hand {
@@ -2213,6 +2430,18 @@ input[type="checkbox"] {
 
 .recap dd + dd {
   grid-area: 1 / 2 / span 2;
+}
+
+.told-first {
+  margin: 0 0 26px;
+}
+
+.told-first h2 {
+  text-wrap: pretty;
+}
+
+.told-first > p {
+  margin-top: 6px;
 }
 
 .recap i {

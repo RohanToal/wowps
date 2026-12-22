@@ -1,12 +1,13 @@
 "use client";
 
+import { FOLLOW_UP_IDS, FOLLOW_UPS } from "../engine/followups";
 import type { ReportDoc } from "../engine/markup";
 import { KIND_ORDER, KINDS, WRITERS, type WriterId } from "../engine/writers";
 import type { ChatKind } from "../engine/types";
 import type { Features } from "../shared";
 import { Bird, type BirdName } from "./Bird";
 import { Hand, Stamp } from "./bits";
-import { Letter } from "./Letter";
+import { Letter, listNames } from "./Letter";
 import { useNav } from "./nav";
 import { Postbox } from "./Postbox";
 import { Page } from "./Shell";
@@ -48,6 +49,13 @@ const ASK: Record<WriterId, string> = {
   bruce: "What should I say to him on Friday?",
 };
 
+/** A finished report by each of them. */
+const READ: Record<WriterId, string> = {
+  frank: "/samples/quizteama-aguilera",
+  margot: "/samples/nora-and-eli/love",
+  bruce: "/samples/nora-and-eli/say",
+};
+
 export function KindStamps({ onPick }: { onPick?: (kind: ChatKind) => void }) {
   const { Link } = useNav();
   return (
@@ -78,7 +86,15 @@ export function KindStamps({ onPick }: { onPick?: (kind: ChatKind) => void }) {
 
 const span = (hours: number) => (hours % 24 === 0 && hours > 48 ? `${hours / 24} days` : `${hours} hours`);
 
-export function Landing({ features, excerpt }: { features: Features; excerpt: ReportDoc }) {
+/** The made-up report on the front page, and what it's about. */
+export interface Excerpt {
+  doc: ReportDoc;
+  people: string[];
+  messages: number;
+  date: number;
+}
+
+export function Landing({ features, excerpt }: { features: Features; excerpt: Excerpt }) {
   const { Link } = useNav();
   return (
     <Page className="landing">
@@ -99,8 +115,7 @@ export function Landing({ features, excerpt }: { features: Features; excerpt: Re
             </Link>
           </p>
           <p className="small">
-            Free, and there’s no account to make. Your
-            messages are deleted after {features.keepDays} days.
+            Free, and there’s no account to make. Your messages are deleted after {features.keepDays} days.
           </p>
         </div>
       </section>
@@ -125,10 +140,10 @@ export function Landing({ features, excerpt }: { features: Features; excerpt: Re
         </div>
         <div className="peek">
           <Letter
-            doc={{ ...excerpt, blocks: excerpt.blocks.slice(0, 7) }}
+            doc={{ ...excerpt.doc, blocks: excerpt.doc.blocks.slice(0, 7) }}
             writer="frank"
-            date={Date.UTC(2026, 2, 21)}
-            byline="Frank, on 130 made-up messages between Dev, Marcie, Tobes, Ines and Big Gareth"
+            date={excerpt.date}
+            byline={`Frank, on ${excerpt.messages} made-up messages between ${listNames(excerpt.people)}`}
           />
         </div>
       </section>
@@ -173,11 +188,39 @@ export function Landing({ features, excerpt }: { features: Features; excerpt: Re
                 <p>
                   <Hand>“{ASK[w.id]}”</Hand>
                 </p>
+                <p>
+                  <Link href={READ[w.id]} className="more">
+                    Read one by {w.name}
+                  </Link>
+                </p>
               </div>
             </li>
           ))}
         </ul>
-        <p className="aside">After the first report you can ask any of them for another one, about whatever you like.</p>
+        <p className="aside">Any of the three will write any report, from the first one on.</p>
+      </section>
+
+      <section className="band album">
+        <div className="wrap">
+          <h2>Then ask for another</h2>
+          <p>
+            There are {FOLLOW_UP_IDS.length} more to choose from, about the same chat, and none of them is locked. Each one asks you a few questions first, so it
+            looks in the right place.
+          </p>
+          <ul className="stamps">
+            {FOLLOW_UP_IDS.map((id) => (
+              <li key={id}>
+                <Link href={`/follow-ups#${id}`}>
+                  <Stamp bird={FOLLOW_UPS[id].bird} size={0} />
+                  <b>{FOLLOW_UPS[id].name({ kind: "other", other: null, reported: true })}</b>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <Link href="/follow-ups" className="btn">
+            See what each one asks
+          </Link>
+        </div>
       </section>
 
       <section className="band sheet-white">

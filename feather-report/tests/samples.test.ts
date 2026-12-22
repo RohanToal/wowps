@@ -4,7 +4,7 @@ import { assemble } from "@/engine/markup";
 import { gather } from "@/engine/material";
 import { momentsIn } from "@/engine/moments";
 import { mutterPrompt, NO_PAST, reportPrompt } from "@/engine/prompts";
-import { SAMPLES, sampleChat } from "@/engine/samples";
+import { sampleAnswers, sampleChat, sampleDoc, SAMPLES } from "@/engine/samples";
 import { roughTokens, transcribeAll } from "@/engine/select";
 
 describe.each(SAMPLES.map((s) => [s.slug, s] as const))("%s", (_, sample) => {
@@ -22,6 +22,24 @@ describe.each(SAMPLES.map((s) => [s.slug, s] as const))("%s", (_, sample) => {
     expect(doc.dek).toBeTruthy();
     expect(doc.next).toHaveLength(3);
     expect(sample.report).not.toContain("—");
+  });
+
+  it.each(sample.more.map((m) => [m.about, m] as const))("has a %s report that holds up too", (about, more) => {
+    expect(placed(more.report)).toBe(marks(more.report));
+    const doc = sampleDoc(sample, about);
+    expect(doc.title.length).toBeGreaterThan(10);
+    expect(doc.title.length).toBeLessThanOrEqual(60);
+    expect(doc.dek).toBeTruthy();
+    expect(doc.next).toHaveLength(3);
+    expect(more.report).not.toContain("—");
+    // Every answer is one the form would really take.
+    const answers = sampleAnswers(sample, about);
+    expect(answers.map((a) => a.ask).sort()).toEqual(more.told.map((t) => t.ask).sort());
+    for (const t of more.told) {
+      const given = answers.find((a) => a.ask === t.ask)!;
+      expect(given.picks).toEqual(t.picks ?? []);
+      expect(given.words).toBe(t.words ?? "");
+    }
   });
 
   it("gets a numbers-only report that holds up too", () => {

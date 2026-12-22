@@ -537,7 +537,7 @@ function counter(chat: Chat, stats: Stats) {
       return [
         "## The figures",
         `${Name(who)} wrote ${many(p.messages, "message")}, ${percent(p.share)} of the chat, at about ${many(Math.max(1, Math.round(p.words / p.messages)), "word")} each. ${They} write most around ${hourName(p.hours.indexOf(Math.max(...p.hours)))}.`,
-        `${did.length ? `${They} ${listed(did)}.` : ""}${p.questions ? "" : ` ${They} never asked a question that a count would recognise.`}${p.replyMinutes === null ? "" : ` When the other one starts, ${They.toLowerCase()} usually take ${duration(p.replyMinutes)} to answer.`}`,
+        `${did.length ? `${They} ${listed(did)}.` : ""}${p.questions ? "" : ` ${They} haven't typed a single question mark.`}${p.replyMinutes === null ? "" : ` When the other one starts, ${They.toLowerCase()} usually take ${duration(p.replyMinutes)} to answer.`}`,
         ...(habits.length ? [`${They} also ${listed(habits.map((h) => (isMe(who) ? h : h.replace(/^has\b/, "have").replace(/^reaches\b/, "reach").replace(/^(lean|say)s\b/, "$1"))))}.`] : []),
       ];
     },
@@ -554,7 +554,7 @@ function counter(chat: Chat, stats: Stats) {
       const asks = them.questions / them.messages;
       const signs: [good: boolean, says: string][] = [
         [them.started / stats.conversations >= 0.9 / ranked.length, `starts ${thousands(them.started)} of the ${thousands(stats.conversations)} conversations`],
-        [asks >= 0.12, them.questions ? `asks something in ${percent(asks)} of their messages` : "hasn't asked a single question"],
+        [asks >= 0.12, them.questions ? `asks something in ${percent(asks)} of their messages` : "hasn't typed a single question mark"],
       ];
       if (laughedAtYou(who)) signs.push([true, `has laughed at something you wrote ${times(laughedAtYou(who))}`]);
       if (them.chased > 1) signs.push([true, `wrote again ${times(them.chased)} when nobody had answered`]);

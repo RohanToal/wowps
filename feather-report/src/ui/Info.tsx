@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { BRAND } from "../brand";
+import { FOLLOW_UP_IDS, MOST_CHATS } from "../engine/followups";
 import type { Features } from "../shared";
 import { useNav } from "./nav";
 import { Page } from "./Shell";
@@ -139,8 +140,13 @@ export function Faq({ features: f }: { features: Features }) {
       </Question>
       <Question ask="Can I ask for something specific?">
         <p>
-          Yes. After the first report, open the chat and ask whatever you like: who keeps the group together, what you keep arguing about, what to
-          say next. You can tell him things that aren’t in the messages, and add newer messages later.
+          Yes. There are {FOLLOW_UP_IDS.length} follow-up reports for every chat, from what you keep arguing about to what to say next. One of them answers a
+          question of your own, and one reads up to {MOST_CHATS} of your chats together. All of them are open from the start, and any of the three will write
+          any of them.
+        </p>
+        <p>
+          Before it’s written, each report asks you a few questions of its own. After those you can say what isn’t in the messages, put right what the
+          last report got wrong, and add newer messages. <Link href="/follow-ups">See every report and what it asks</Link>
         </p>
       </Question>
       <Question ask="Is the report in my language?">
