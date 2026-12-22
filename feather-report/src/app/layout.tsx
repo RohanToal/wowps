@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import { BRAND } from "@/brand";
 import { settings } from "@/server/settings";
@@ -8,10 +9,18 @@ import "@/ui/app.css";
 // The site's address, and whether it has an AI, are only known once it's running. So no page is drawn while it's being built.
 export const dynamic = "force-dynamic";
 
-export function generateMetadata(): Metadata {
+/** Pictures that go with a link need a full address. Without APP_URL, that's wherever this page was asked for. */
+async function address(): Promise<URL | undefined> {
   const { appUrl } = settings();
+  if (appUrl) return new URL(appUrl);
+  const h = await headers();
+  const asked = `${h.get("x-forwarded-proto")?.split(",")[0] ?? "http"}://${h.get("x-forwarded-host") ?? h.get("host")}`;
+  return URL.canParse(asked) ? new URL(asked) : undefined;
+}
+
+export async function generateMetadata(): Promise<Metadata> {
   return {
-    metadataBase: appUrl ? new URL(appUrl) : undefined,
+    metadataBase: await address(),
     title: { default: `${BRAND.name}: let a pigeon read your messages`, template: `%s · ${BRAND.name}` },
     description: BRAND.tagline,
     applicationName: BRAND.name,
