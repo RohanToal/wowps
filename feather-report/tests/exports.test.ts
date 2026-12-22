@@ -1,0 +1,311 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { checked, ImportError, openExport } from "@/engine/parse";
+import { textFromArchive } from "@/engine/parse/imessage";
+import { fixMojibake } from "@/engine/parse/meta";
+import { repeat, utc, zip } from "./helpers";
+
+const file = (text: string, name: string) => new File([text], name);
+const openChat = async (...files: File[]) => {
+  const opened = await openExport(files);
+  if (opened.type !== "chat") throw new Error("expected one chat");
+  return opened.chat;
+};
+const problem = async (...files: File[]) => {
+  try {
+    await openExport(files);
+  } catch (e) {
+    return e instanceof ImportError ? e.code : String(e);
+  }
+  return "opened";
+};
+
+const whatsapp = repeat(["05/01/2026, 14:06 - Nora: hi", "05/01/2026, 14:07 - Eli: hey"], 20);
+const soup = (s: string) => Buffer.from(s, "utf8").toString("latin1");
+
+describe("zips", () => {
+  it("finds the text in an iPhone WhatsApp zip and names it after the zip", async () => {
+    const chat = await openChat(zip({ "_chat.txt": whatsapp, "photo.jpg": "x" }, "WhatsApp Chat - Eli.zip"));
+    expect(chat).toMatchObject({ source: "whatsapp", title: "Eli" });
+    expect(chat.messages).toHaveLength(40);
+  });
+
+  it("lists the conversations in an Instagram export, biggest first", async () => {
+    const thread = (title: string, n: number) =>
+      JSON.stringify({
+        participants: [{ name: soup("Zoë") }, { name: "Eli" }],
+        messages: Array.from({ length: n }, (_, i) => ({
+          sender_name: i % 2 ? "Eli" : soup("Zoë"),
+          timestamp_ms: 1_767_600_000_000 - i * 60_000,
+          content: soup(i % 2 ? "café 🙂" : "ok"),
+        })),
+        title: soup(title),
+      });
+    const base = "your_instagram_activity/messages/inbox";
+    const opened = await openExport([
+      zip({
+        [`${base}/zoe_1/message_1.json`]: thread("Zoë", 40),
+        [`${base}/zoe_1/message_2.json`]: thread("Zoë", 10),
+        [`${base}/gang_2/message_1.json`]: thread("The gang", 45),
+        [`${base}/short_3/message_1.json`]: thread("Too short", 4),
+      }),
+    ]);
+    if (opened.type !== "choose") throw new Error("expected a list");
+    expect(opened.conversations.map((c) => [c.title, c.count])).toEqual([
+      ["Zoë", 50],
+      ["The gang", 45],
+    ]);
+    const chat = await opened.conversations[0].open();
+    expect(chat.source).toBe("instagram");
+    expect(chat.messages.find((m) => m.from === "Eli")!.text).toBe("café 🙂");
+    expect(chat.messages[0].at).toBeLessThan(chat.messages[49].at);
+  });
+
+  it("says what is wrong with an HTML export and with a zip of something else", async () => {
+    expect(await problem(zip({ "messages/inbox/a_1/message_1.html": "<html>" }))).toBe("html-export");
+    expect(await problem(zip({ "holiday/photo.jpg": "x" }))).toBe("no-chat-in-zip");
+  });
+});
+
+describe("Messenger", () => {
+  it("reads the encrypted chat format", async () => {
+    const chat = await openChat(
+      file(
+        JSON.stringify({
+          participants: ["Nora", "Eli"],
+          threadName: "Nora_12",
+          messages: Array.from({ length: 32 }, (_, i) => ({
+            isUnsent: i === 3,
+            media: i === 4 ? [{ uri: "./media/1.jpeg" }] : [],
+            senderName: i % 2 ? "Eli" : "Nora",
+            text: i === 4 ? "" : `line ${i}`,
+            timestamp: 1_767_600_000_000 + i,
+            type: "text",
+          })),
+        }),
+        "Nora_12.json",
+      ),
+    );
+    expect(chat.messages).toHaveLength(32);
+    expect(chat.messages[3].kind).toBe("deleted");
+    expect(chat.messages[4].kind).toBe("photo");
+  });
+  it("repairs broken accents without touching good ones", () => {
+    expect(fixMojibake(soup("naïve ❤️"))).toBe("naïve ❤️");
+    expect(fixMojibake("naïve ❤️")).toBe("naïve ❤️");
+    expect(fixMojibake("Zoë")).toBe("Zoë");
+  });
+});
+
+it("reads Telegram's result.json, one chat or all of them", async () => {
+  const messages = Array.from({ length: 34 }, (_, i) => ({
+    id: i,
+    type: "message",
+    date: `2026-01-05T14:${String(i).padStart(2, "0")}:00`,
+    from: i % 2 ? "Eli" : "Nora",
+    text: i === 2 ? ["see ", { type: "link", text: "https://example.com" }] : `m${i}`,
+    ...(i === 5 ? { media_type: "voice_message", text: "" } : {}),
+  }));
+  const single = { name: "Nora", type: "personal_chat", id: 1, messages };
+  const chat = await openChat(file(JSON.stringify(single), "result.json"));
+  expect(chat).toMatchObject({ source: "telegram", title: "Nora" });
+  expect(chat.messages[0].at).toBe(utc("2026-01-05T14:00:00"));
+  expect(chat.messages[2].text).toBe("see https://example.com");
+  expect(chat.messages[5].kind).toBe("voice");
+
+  const all = await openExport([file(JSON.stringify({ chats: { list: [single] } }), "result.json")]);
+  expect(all.type).toBe("choose");
+});
+
+it("reads LINE", async () => {
+  const day = repeat(["14:06\tゆき\tこんにちは", "14:07\tSam\t[スタンプ]", "14:08\tゆき\t☎ 通話時間 0:32"], 12);
+  const chat = await openChat(
+    file(`[LINE] ゆきとのトーク履歴\n保存日時：2026/01/05 20:00\n\n2026/01/05(月)\n${day}`, "[LINE]ゆき.txt"),
+  );
+  expect(chat).toMatchObject({ source: "line", title: "ゆき" });
+  expect(chat.messages.slice(0, 3)).toEqual([
+    { at: utc("2026-01-05T14:06"), from: "ゆき", text: "こんにちは", kind: "text" },
+    { at: utc("2026-01-05T14:07"), from: "Sam", text: "", kind: "sticker" },
+    { at: utc("2026-01-05T14:08"), from: "ゆき", text: "", kind: "call" },
+  ]);
+});
+
+describe("KakaoTalk", () => {
+  it("reads the phone format", async () => {
+    const body = repeat(["2026년 1월 5일 오후 2:06, 민수 : 안녕", "2026년 1월 5일 오후 2:07, 지은 : 사진"], 16);
+    const chat = await openChat(
+      file(`민수 님과 카카오톡 대화\n저장한 날짜 : 2026년 1월 5일 오후 8:00\n\n2026년 1월 5일 오후 2:06\n${body}`, "KakaoTalk.txt"),
+    );
+    expect(chat.title).toBe("민수");
+    expect(chat.messages[0]).toEqual({ at: utc("2026-01-05T14:06"), from: "민수", text: "안녕", kind: "text" });
+    expect(chat.messages[1].kind).toBe("photo");
+  });
+  it("reads the Windows format", async () => {
+    const body = repeat(["[민수] [오전 9:06] 안녕", "두번째 줄", "[지은] [오후 12:07] 응"], 16);
+    const chat = await openChat(
+      file(`민수 님과 카카오톡 대화\n저장한 날짜 : 2026-01-05 20:00:00\n\n--------------- 2026년 1월 5일 월요일 ---------------\n${body}`, "k.txt"),
+    );
+    expect(chat.messages[0]).toMatchObject({ at: utc("2026-01-05T09:06"), text: "안녕\n두번째 줄" });
+    expect(chat.messages[1].at).toBe(utc("2026-01-05T12:07"));
+  });
+  it("reads the Mac CSV", async () => {
+    const body = repeat(['2026-01-05 14:06:32,"민수","he said ""hi"""', '2026-01-05 14:07:00,"지은","two\nlines"'], 16);
+    const chat = await openChat(file(`Date,User,Message\n${body}\n`, "k.csv"));
+    expect(chat.messages[0].text).toBe('he said "hi"');
+    expect(chat.messages[1].text).toBe("two\nlines");
+  });
+});
+
+describe("iMessage", () => {
+  let dir: string;
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), "chatdb-"));
+  });
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  const archive = (text: string) => {
+    const body = Buffer.from(text);
+    const length =
+      body.length < 128 ? Buffer.from([body.length]) : Buffer.from([0x81, body.length & 255, body.length >> 8]);
+    return Buffer.concat([
+      Buffer.from("\x04\x0bstreamtyped\x81\xe8\x03\x84\x01@\x84\x84\x84\x12NSAttributedString\0\x84\x84\bNSObject\0\x85\x92\x84\x84\x84\bNSString\x01\x94\x84\x01+", "latin1"),
+      length,
+      body,
+      Buffer.from("\x86\x84\x02iI\x01", "latin1"),
+    ]);
+  };
+
+  it("reads a Mac's message database, including what is still in the write-ahead log", async () => {
+    const path = join(dir, "chat.db");
+    const db = new DatabaseSync(path);
+    db.exec(`
+      PRAGMA page_size = 4096; PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0;
+      CREATE TABLE handle (ROWID INTEGER PRIMARY KEY AUTOINCREMENT UNIQUE, id TEXT NOT NULL, country TEXT, service TEXT NOT NULL, UNIQUE (id, service));
+      CREATE TABLE chat (ROWID INTEGER PRIMARY KEY AUTOINCREMENT, guid TEXT UNIQUE NOT NULL, style INTEGER, chat_identifier TEXT, display_name TEXT);
+      CREATE TABLE chat_handle_join (chat_id INTEGER REFERENCES chat (ROWID) ON DELETE CASCADE, handle_id INTEGER, UNIQUE(chat_id, handle_id));
+      CREATE TABLE message (ROWID INTEGER PRIMARY KEY AUTOINCREMENT, guid TEXT UNIQUE NOT NULL, text TEXT, handle_id INTEGER DEFAULT 0, attributedBody BLOB, date INTEGER, is_from_me INTEGER DEFAULT 0, item_type INTEGER DEFAULT 0, balloon_bundle_id TEXT, associated_message_type INTEGER DEFAULT 0, is_audio_message INTEGER DEFAULT 0);
+      CREATE TABLE chat_message_join (chat_id INTEGER, message_id INTEGER, message_date INTEGER DEFAULT 0, PRIMARY KEY (chat_id, message_id));
+      CREATE TABLE attachment (ROWID INTEGER PRIMARY KEY AUTOINCREMENT, guid TEXT, mime_type TEXT, is_sticker INTEGER DEFAULT 0);
+      CREATE TABLE message_attachment_join (message_id INTEGER, attachment_id INTEGER, UNIQUE(message_id, attachment_id));
+      INSERT INTO handle VALUES (1, '+15550100', 'us', 'iMessage'), (2, '+15550100', 'us', 'SMS'), (3, 'ines@example.com', 'us', 'iMessage');
+      INSERT INTO chat VALUES (1, 'a', 45, '+15550100', ''), (2, 'b', 45, '+15550100', ''), (3, 'c', 43, 'chat99', 'Quiz');
+      INSERT INTO chat_handle_join VALUES (1, 1), (2, 2), (3, 1), (3, 3);
+      INSERT INTO attachment VALUES (1, 'x', 'image/heic', 0);
+      ALTER TABLE message ADD COLUMN date_retracted INTEGER DEFAULT 0;
+    `);
+    const start = Date.UTC(2026, 0, 5, 14, 6) - Date.UTC(2001, 0, 1);
+    const add = db.prepare(
+      "INSERT INTO message (guid, text, attributedBody, handle_id, date, is_from_me, item_type, associated_message_type, date_retracted) VALUES (?,?,?,?,?,?,?,?,?)",
+    );
+    const join1 = db.prepare("INSERT INTO chat_message_join VALUES (?,?,?)");
+    const insert = (chat: number, i: number, text: string | null, body: Buffer | null, extra = [0, 0, 0]) => {
+      const date = BigInt(start + i * 60_000) * 1_000_000n;
+      const mine = i % 2;
+      const { lastInsertRowid } = add.run(`g${chat}-${i}`, text, body, mine ? 0 : chat === 2 ? 2 : 1, date, mine, ...extra);
+      join1.run(chat, lastInsertRowid, date);
+      return Number(lastInsertRowid);
+    };
+    db.exec("BEGIN");
+    for (let i = 0; i < 3000; i++) insert(1, i, i % 3 ? `m${i}` : null, i % 3 ? null : archive(`archived ${i}`));
+    const long = "a long story. ".repeat(900);
+    insert(1, 3000, null, archive(long)); // spills into overflow pages
+    const photo = insert(1, 3001, "\ufffc", null);
+    db.exec(`INSERT INTO message_attachment_join VALUES (${photo}, 1)`);
+    insert(1, 3002, "Loved “m1”", null, [0, 2000, 0]);
+    insert(1, 3003, null, null, [2, 0, 0]);
+    insert(1, 3004, null, null, [0, 0, 5]);
+    for (let i = 4000; i < 4010; i++) insert(2, i, `sms ${i}`, null);
+    for (let i = 0; i < 31; i++) insert(3, i, `quiz ${i}`, null);
+    db.exec("COMMIT; PRAGMA wal_checkpoint(TRUNCATE);");
+    insert(1, 5000, "only in the log", null);
+
+    const read = (name: string) => new File([readFileSync(join(dir, name))], name);
+    const opened = await openExport([read("chat.db"), read("chat.db-wal")]);
+    const without = await openExport([read("chat.db")]);
+    db.close();
+    if (opened.type !== "choose" || without.type !== "choose") throw new Error("expected a list");
+
+    expect(opened.conversations.map((c) => c.title)).toEqual(["+15550100", "Quiz"]);
+    const chat = await opened.conversations[0].open();
+    expect(chat.me).toBe("Me");
+    expect(chat.messages).toHaveLength(3000 + 3 + 10 + 1);
+    expect(chat.messages[0].text).toBe("archived 0");
+    expect(chat.messages[1]).toMatchObject({ from: "Me", text: "m1" });
+    expect(chat.messages[3000].text).toBe(long.trim());
+    expect(chat.messages[3001].kind).toBe("photo");
+    expect(chat.messages[3002].kind).toBe("deleted");
+    expect(chat.messages.at(-1)!.text).toBe("only in the log");
+    expect((await without.conversations[0].open()).messages.at(-1)!.text).toBe("sms 4009");
+  });
+
+  it("reads long archived text", () => {
+    const long = "é".repeat(300);
+    expect(textFromArchive(archive(long))).toBe(long);
+    expect(textFromArchive(new Uint8Array([1, 2, 3]))).toBe("");
+  });
+
+  it("reads imessage-exporter text files", async () => {
+    const chat = await openChat(
+      file(
+        repeat(
+          [
+            "Jan 05, 2026  2:06:09 PM (Read by you after 23 seconds)",
+            "Nora",
+            "are we still on",
+            "for Saturday",
+            "Tapbacks:",
+            "    Loved by Me",
+            "",
+            "Jan 05, 2026  2:07:00 PM",
+            "Me",
+            "attachments/1/IMG_2.heic",
+            "yes",
+            "",
+          ],
+          16,
+        ),
+        "Nora.txt",
+      ),
+    );
+    expect(chat).toMatchObject({ source: "imessage", title: "Nora", me: "Me" });
+    expect(chat.messages[0]).toMatchObject({ at: utc("2026-01-05T14:06:09"), text: "are we still on\nfor Saturday" });
+    expect(chat.messages[1]).toMatchObject({ kind: "photo", text: "yes" });
+  });
+
+  it("reads iMazing spreadsheets", async () => {
+    const head = "Chat Session,Message Date,Delivered Date,Read Date,Edited Date,Service,Type,Sender ID,Sender Name,Status,Replying to,Subject,Text,Attachment,Attachment type";
+    const rows = repeat(
+      [
+        'Nora,2026-01-05 14:06:09,,,,iMessage,Incoming,+15550100,Nora,Read,,,"well, hello",,',
+        "Nora,2026-01-05 14:07:00,,,,iMessage,Outgoing,,,Sent,,,,IMG_2.heic,Image",
+      ],
+      16,
+    );
+    const opened = await openExport([file(`${head}\n${rows}`, "Messages.csv")]);
+    if (opened.type !== "choose") throw new Error("expected a list");
+    const chat = await opened.conversations[0].open();
+    expect(chat.messages[0]).toMatchObject({ from: "Nora", text: "well, hello" });
+    expect(chat.messages[1]).toMatchObject({ from: "Me", kind: "photo" });
+  });
+});
+
+describe("files that can't be read", () => {
+  it.each([
+    ["an empty file", file("", "a.txt"), "empty"],
+    ["a letter", file("Dear Sam,\nhow are you?", "a.txt"), "not-an-export"],
+    ["a web page", file("<!DOCTYPE html><html></html>", "a.html"), "html-export"],
+    ["someone else's JSON", file('{"a":1}', "a.json"), "not-an-export"],
+    ["a chat with ten messages", file(repeat(["05/01/2026, 14:06 - A: x", "05/01/2026, 14:07 - B: y"], 5), "a.txt"), "too-short"],
+    ["a monologue", file(repeat(["05/01/2026, 14:06 - A: x"], 40), "a.txt"), "one-person"],
+    ["half a zip", new File([new Uint8Array([0x50, 0x4b, 3, 4, 0, 0])], "a.zip"), "unreadable"],
+  ])("%s", async (_, f, code) => {
+    expect(await problem(f)).toBe(code);
+  });
+});
+
+it("checks a chat picked from a list the same way", () => {
+  expect(() => checked({ source: "imessage", title: null, messages: [] })).toThrow(ImportError);
+});
