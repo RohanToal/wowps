@@ -40,8 +40,14 @@ export function ReportRows({ reports }: { reports: ReportSummary[] }) {
           <Link href={`/r/${r.id}`}>
             <Stamp bird={WRITERS[r.writer].bird} size={56} />
             <span>
-              <b>{reportName(r)}</b>
-              {r.asked && <span>{askedLine(r)}</span>}
+              <b>
+                <bdi>{reportName(r)}</bdi>
+              </b>
+              {r.asked && (
+                <span>
+                  <bdi>{askedLine(r)}</bdi>
+                </span>
+              )}
               <span className="small">
                 {WRITERS[r.writer].name}, {shortDate(r.created)}
                 {r.shared && ", shared"}
@@ -83,7 +89,9 @@ export function Chats() {
           <Link href={`/chats/${c.id}`} className="chat-head">
             <Stamp bird={KIND_BIRDS[c.kind]} size={84} />
             <span>
-              <h2>{c.title}</h2>
+              <h2>
+                <bdi>{c.title}</bdi>
+              </h2>
               <span className="small">
                 {thousands(c.total)} messages from {appName(c.source)}
               </span>
@@ -136,7 +144,7 @@ export function Chats() {
         </section>
       )}
       {(Boolean(chats?.length) || me?.email) && (
-        <p className="page-end">
+        <div className="page-end">
           <Sure
             ask="Delete every chat and every report you have here, and your email address too? Links you’ve shared stop working. There’s no way back."
             yes="Delete everything"
@@ -149,7 +157,7 @@ export function Chats() {
           >
             Delete everything I have here
           </Sure>
-        </p>
+        </div>
       )}
     </Page>
   );

@@ -211,7 +211,12 @@ function Finished({ view, onChange }: { view: ReportView; onChange: (view: Repor
   return (
     <Page className="report-page">
       <div className="narrow">
-        {view.mine && view.asked && <p className="asked">{view.about === "question" ? `You asked: ${askedLine(view)}` : askedLine(view)}</p>}
+        {view.mine && view.asked && (
+          <p className="asked">
+            {view.about === "question" && "You asked: "}
+            <bdi>{askedLine(view)}</bdi>
+          </p>
+        )}
         <Letter
           doc={doc}
           writer={view.writer}
@@ -229,7 +234,7 @@ function Finished({ view, onChange }: { view: ReportView; onChange: (view: Repor
             </p>
           )}
         </Letter>
-        {!writing && view.mine && <After view={view} onChange={onChange} />}
+        {!writing && view.mine && (view.unsafe ? <AfterUnsafe view={view} onChange={onChange} /> : <After view={view} onChange={onChange} />)}
         {!view.mine && (
           <section className="after invite">
             <Stamp bird="pigeon" size={110} />
@@ -247,9 +252,46 @@ function Finished({ view, onChange }: { view: ReportView; onChange: (view: Repor
   );
 }
 
+/** Nothing more to order, and nothing playful. What matters now is who else could find this. */
+function AfterUnsafe({ view, onChange }: { view: ReportView; onChange: (view: ReportView) => void }) {
+  const { Link } = useNav();
+  return (
+    <>
+      <section className="after">
+        <h2>If someone else uses this device</h2>
+        <p>This report is under Your chats in this browser, and they could open it there. You can delete it now, with the answers you gave. Nobody is told.</p>
+        <DeleteReport view={view} />
+      </section>
+      <Share view={view} onChange={onChange} />
+      <p className="page-end">
+        <Link href={`/chats/${view.chatIds[0]}`} className="more">
+          Back to the chat
+        </Link>
+      </p>
+    </>
+  );
+}
+
+function DeleteReport({ view }: { view: ReportView }) {
+  const backend = useBackend();
+  const { go } = useNav();
+  return (
+    <Sure
+      ask="Delete this report? There’s no way to get it back."
+      yes="Delete the report"
+      onYes={async () => {
+        await backend.deleteReport(view.id);
+        go(`/chats/${view.chatIds[0]}`, "replace");
+      }}
+    >
+      Delete this report
+    </Sure>
+  );
+}
+
 function After({ view, onChange }: { view: ReportView; onChange: (view: ReportView) => void }) {
   const backend = useBackend();
-  const { Link, go } = useNav();
+  const { Link } = useNav();
   const [home, ...others] = view.chatIds;
   const [chat, setChat] = useState<ChatDetail | null>(null);
   useEffect(() => {
@@ -287,18 +329,9 @@ function After({ view, onChange }: { view: ReportView; onChange: (view: ReportVi
           </>
         )}
       </section>
-      <p className="page-end">
-        <Sure
-          ask="Delete this report? There’s no way to get it back."
-          yes="Delete the report"
-          onYes={async () => {
-            await backend.deleteReport(view.id);
-            go(`/chats/${view.chatIds[0]}`, "replace");
-          }}
-        >
-          Delete this report
-        </Sure>
-      </p>
+      <div className="page-end">
+        <DeleteReport view={view} />
+      </div>
     </>
   );
 }
@@ -329,6 +362,7 @@ function Share({ view, onChange }: { view: ReportView; onChange: (view: ReportVi
           {view.chats.length
             ? `It quotes people from ${view.chats.length} different chats. Think about whether they’d mind, and whether they should read about each other, before you pass it on.`
             : `It quotes ${others === 1 ? "someone else’s words" : "other people’s words"} as well as yours. Think about whether they’d mind before you pass it on.`}
+          {view.about && " Nobody is shown what you asked for or how you answered the questions, but the report may mention it."}
         </p>
       )}
       {view.shared && link && (

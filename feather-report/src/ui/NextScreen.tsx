@@ -75,7 +75,7 @@ export function NextScreen({ id, about, ask = "", writer: given, also = [] }: {
       <Page className="narrow quiet-page">
         <Stamp bird="ostrich" size={130} />
         <h1>Those messages are gone</h1>
-        <p className="lead">They were deleted, as promised, so {chat.title} can’t be read again. Upload it once more and you can order any report about it.</p>
+        <p className="lead">They were deleted, as promised, so this chat can’t be read again. Upload it once more and you can order any report about it.</p>
         <p className="actions">
           <Link href="/setup" className="btn">
             Upload it again
@@ -192,7 +192,9 @@ export function NextScreen({ id, about, ask = "", writer: given, also = [] }: {
                   />
                   <Stamp bird={KIND_BIRDS[c.kind]} size={60} />
                   <span>
-                    <b>{c.title}</b>
+                    <b>
+                      <bdi>{c.title}</bdi>
+                    </b>
                     <small>
                       {thousands(c.total)} messages from {appName(c.source)}
                     </small>
@@ -311,7 +313,7 @@ export function NextScreen({ id, about, ask = "", writer: given, also = [] }: {
                 const answer = answers.find((b) => b.ask === a.id);
                 return (
                   <Line key={a.id} name={a.question} onChange={() => open(own.includes(a) ? "own" : "side")}>
-                    {answer ? sayAnswer(answer) : <i>No answer</i>}
+                    {answer ? <bdi>{sayAnswer(answer)}</bdi> : <i>No answer</i>}
                   </Line>
                 );
               })}

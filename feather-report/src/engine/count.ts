@@ -1,6 +1,6 @@
 import type { Species } from "./birds";
 import { hanging, laughedAt, mentioning, pairsIn, plans, saying } from "./finds";
-import { CASES, SAFE_NOTE, UNSAFE, type FollowUpId } from "./followups";
+import { CASES, feelsUnsafe, SAFE_NOTE, type FollowUpId } from "./followups";
 import type { Material, Part } from "./material";
 import { findMoments } from "./moments";
 import type { Order } from "./prompts";
@@ -151,7 +151,7 @@ const PLANS: Record<FollowUpId | "first", (c: Counter, order: Order, read: numbe
   },
 
   stay: (c, order) =>
-    answerTo(order, "safe")?.picks.some((p) => UNSAFE.includes(p))
+    feelsUnsafe(order.answers)
       ? {
           title: "This needs a person, not a count",
           dek: "You said you don't always feel safe. Counting messages has nothing useful to say about that.",

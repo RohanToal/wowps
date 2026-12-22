@@ -64,6 +64,8 @@ export interface ReportView extends ReportSummary {
   chatIds: string[];
   /** The messages have been deleted, so no more reports can be written from them. */
   chatGone: boolean;
+  /** They said they don't always feel safe. Only for the owner. */
+  unsafe: boolean;
 }
 
 export interface ChatSummary {

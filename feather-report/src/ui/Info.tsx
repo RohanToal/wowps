@@ -25,13 +25,14 @@ export function Privacy({ features: f }: { features: Features }) {
       <p>
         When you choose a file, your browser opens it on your device. Photos, videos and voice notes are never sent, and neither are other
         conversations in the same file. When you press the last button, the names, times and text of the chat you picked are sent to this
-        site, along with anything you wrote for Frank to know.
+        site, along with anything you wrote for Frank to know. When you order a follow-up, so are your answers to its questions.
       </p>
 
       <h2>Who reads it</h2>
       {f.ai ? (
         <p>
-          Claude, an AI model made by Anthropic. The text goes to Anthropic’s API for every report. Anthropic{" "}
+          Claude, an AI model made by Anthropic. The text goes to Anthropic’s API for every report, along with what you’ve told the writer and, for
+          a follow-up, the last few reports on the same chat, so the new one doesn’t repeat them. Anthropic{" "}
           <a href="https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data">deletes what it’s sent within 30 days</a>{" "}
           and doesn’t train its models on it. A very long chat is sent in part: how it began, everything recent, and the liveliest
           conversations in between.
@@ -47,20 +48,22 @@ export function Privacy({ features: f }: { features: Features }) {
           Messages are stored encrypted and deleted {days(f.keepDays)} after your last report, or {span(f.keepHoursUnused)} after you upload them if
           you never ask for one.
         </li>
-        <li>Reports are kept until you delete them, encrypted too. They contain the messages they quote.</li>
+        <li>Reports are kept until you delete them, encrypted too, and so are the answers you gave for them. A report contains the messages it quotes.</li>
         {f.mail && <li>Your email address, if you leave one, is kept until you delete everything. It’s used for sign-in codes and to tell you a report is done.</li>}
       </ul>
 
       <h2>Who can open a report</h2>
       <p>
         Only you, in the browser you ordered it from{f.mail && " or signed in with your email"}. If you make a link, anyone who has it can read that report
-        and nothing else. Turn the link off and it stops working.
+        and nothing else. They aren’t shown what you asked for or how you answered the questions, but the report may mention it, so read it through
+        first. Turn the link off and it stops working.
       </p>
 
       <h2>Deleting things</h2>
       <p>
         Every chat and every report has its own delete button, and <Link href="/chats">Your chats</Link> has one that deletes everything at once.
-        It happens straight away.
+        It happens straight away. Deleting a chat also deletes every report that was written from it, including any that read it together with your
+        other chats.
       </p>
 
       <h2>Cookies</h2>

@@ -186,7 +186,7 @@ describe("a report", () => {
   });
 
   it.each([
-    ["refuses", "put the pen down"],
+    ["refuses", "wouldn't write about it"],
     ["runs-out", "cut off"],
     ["overloaded", "buried"],
     ["bad-key", "API key"],
@@ -281,6 +281,19 @@ describe("every report by every writer", () => {
     expect(await code(orderReport(owner, chatId, { ...order, about: "nonsense" }, "a"))).toBe("unknown-report");
     expect(await code(orderReport(owner, chatId, { ...order, about: "across", with: [chatId] }, "a"))).toBe("one-chat");
     expect((await describeChat(chatId, owner)).reports).toHaveLength(0);
+  });
+});
+
+describe("someone who doesn't always feel safe", () => {
+  it("is remembered by the next writer, and by nobody the report is shared with", async () => {
+    const { owner, chatId } = await start();
+    const id = await orderReport(owner, chatId, { ...order, about: "stay", answers: [{ ask: "safe", picks: ["Not always"] }] }, "a");
+    await writeReport(id);
+    await shareReport(id, owner, true);
+    expect((await viewReport(id, owner)).view.unsafe).toBe(true);
+    expect((await viewReport(id, null)).view.unsafe).toBe(false);
+    await writeReport(await orderReport(owner, chatId, { ...order, writer: "bruce", about: "love" }, "a"));
+    expect(JSON.stringify(stub.requests.filter((r) => r.stream).at(-1))).toContain("Do you feel safe with them? Not always");
   });
 });
 

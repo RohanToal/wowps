@@ -4,7 +4,7 @@ import type { Block, QuotedMessage, ReportDoc } from "../engine/markup";
 import { clock, dayOf, longDate, shortDate } from "../engine/stats";
 import { WRITERS, type WriterId } from "../engine/writers";
 import { Bird } from "./Bird";
-import { Bubbles, Hand, Postmark, Stamp } from "./bits";
+import { Bubbles, Hand, Postmark, Stamp, WithHelpline } from "./bits";
 import { ChartView } from "./charts";
 import { Draft } from "./Draft";
 
@@ -29,7 +29,7 @@ function group(blocks: Block[]): Run[] {
 /** *emphasis* and **more of it**. */
 function inline(text: string): ReactNode {
   return text.split(/(\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/g).map((s, i) => {
-    if (i % 2 === 0) return s;
+    if (i % 2 === 0) return <WithHelpline key={i}>{s}</WithHelpline>;
     return s.startsWith("**") ? <strong key={i}>{s.slice(2, -2)}</strong> : <em key={i}>{s.slice(1, -1)}</em>;
   });
 }

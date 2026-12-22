@@ -5,6 +5,9 @@ import { settings } from "@/server/settings";
 import { Providers } from "./providers";
 import "@/ui/app.css";
 
+// The site's address, and whether it has an AI, are only known once it's running. So no page is drawn while it's being built.
+export const dynamic = "force-dynamic";
+
 export function generateMetadata(): Metadata {
   const { appUrl } = settings();
   return {

@@ -1735,6 +1735,8 @@ fieldset {
 }
 
 .timeline {
+  /* Until its width is known it may be drawn too wide. */
+  overflow-x: clip;
   position: relative;
   touch-action: pan-y;
 }
@@ -2588,6 +2590,11 @@ input[type="checkbox"] {
 .asked {
   margin: 10px 8px 16px;
   font-weight: 600;
+}
+
+
+.after > :is(.sure, p + .text-btn) {
+  margin-top: 14px;
 }
 
 .after {

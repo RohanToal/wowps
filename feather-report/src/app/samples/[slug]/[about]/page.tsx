@@ -3,9 +3,6 @@ import { notFound } from "next/navigation";
 import { sampleView } from "@/engine/samples";
 import { SampleScreen } from "@/ui/SampleScreen";
 
-// Link previews carry the site's own address, which is only known once it's running.
-export const dynamic = "force-dynamic";
-
 type Props = PageProps<"/samples/[slug]/[about]">;
 
 const viewFor = async ({ params }: Props) => {

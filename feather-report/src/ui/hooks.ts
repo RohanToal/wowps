@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type RefObject } from "react";
 
 /** False on the server and during the first render. */
 export function useMedia(query: string): boolean {
@@ -26,12 +26,17 @@ export function useOnScreen(ref: RefObject<Element | null>): boolean {
   return on;
 }
 
+/** Measured before anything is painted. `before` is what a page drawn on the server has to go by. */
 export function useWidth(ref: RefObject<Element | null>, before: number): number {
   const [width, setWidth] = useState(before);
-  useEffect(() => {
-    if (!ref.current || !("ResizeObserver" in window)) return;
-    const watcher = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width)));
-    watcher.observe(ref.current);
+  useLayoutEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    const measure = () => setWidth(Math.round(box.getBoundingClientRect().width));
+    measure();
+    if (!("ResizeObserver" in window)) return;
+    const watcher = new ResizeObserver(measure);
+    watcher.observe(box);
     return () => watcher.disconnect();
   }, [ref]);
   return width;

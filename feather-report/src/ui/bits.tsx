@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { BRAND } from "../brand";
 import type { MessageKind } from "../engine/types";
+import { HELPLINES } from "../engine/followups";
 import { curly } from "../engine/markup";
 import { Bird, type BirdName } from "./Bird";
 
@@ -72,6 +73,21 @@ export function Postmark({ top, bottom, middle }: { top: string; middle: string;
 }
 
 /** Something a bird wrote by hand. */
+/** Text that may name the list of helplines, which then becomes a link. */
+export function WithHelpline({ children }: { children: string }) {
+  const [before, ...after] = children.split(HELPLINES);
+  if (!after.length) return children;
+  return (
+    <>
+      {before}
+      <a href={`https://${HELPLINES}`} rel="noreferrer">
+        {HELPLINES}
+      </a>
+      {after.join(HELPLINES)}
+    </>
+  );
+}
+
 export function Hand({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <span className={`hand ${className}`}>{children}</span>;
 }

@@ -30,7 +30,9 @@ export function QuestionLinks({ questions, href }: { questions: string[]; href: 
       {questions.map((q) => (
         <li key={q}>
           <Link href={href(q)}>
-            <Hand>{q}</Hand>
+            <Hand>
+              <bdi>{q}</bdi>
+            </Hand>
           </Link>
         </li>
       ))}

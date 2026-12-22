@@ -95,6 +95,11 @@ const always = (text: string) => () => text;
 export const UNSAFE = ["Not always", "No"];
 export const SAFE_NOTE =
   "That matters more than any report. If you’re in danger now, call your local emergency number. A domestic abuse line will talk with you for free, whatever you decide. findahelpline.com lists them by country.";
+/** The one address in any report that can be pressed. */
+export const HELPLINES = "findahelpline.com";
+/** Whether the reader said that they don't always feel safe. Everything gets plainer from there. */
+export const feelsUnsafe = (answers: Pick<Answer, "ask" | "picks">[] = []): boolean =>
+  answers.some((a) => a.ask === "safe" && a.picks.some((p) => UNSAFE.includes(p)));
 
 /** The mysteries an investigation can be about. */
 export const CASES = {
@@ -307,11 +312,11 @@ export const FOLLOW_UPS: Record<FollowUpId, FollowUp> = {
         most: 3,
         words: "Or something else",
       },
-      { id: "safe", question: "Do you feel safe with them?", choices: ["Yes", "Not always", "No", "I’d rather not say"], note: { picks: UNSAFE, text: SAFE_NOTE } },
+      { id: "safe", question: "Do you feel safe with them?", choices: ["Yes", "Not always", "No", "I’d rather not say"], lasting: true, note: { picks: UNSAFE, text: SAFE_NOTE } },
     ],
     brief: ({ reader, kind, picked }) =>
       picked("safe").some((p) => UNSAFE.includes(p))
-        ? `${reader} is weighing whether to leave, and has told you they don't always feel safe. That makes this serious: follow the rules for when it is serious. Say what you see in the messages that would make a person feel unsafe, plainly, with their dates. Don't weigh staying against leaving, don't suggest a talk to clear the air or counselling together, and don't advise confronting anyone or announcing that they are leaving: leaving can be the most dangerous moment, and it goes better with a plan made with someone who knows how. Point to a domestic abuse line, for a talk that commits them to nothing. Use no charts, cards or birds.`
+        ? `${reader} is weighing whether to leave, and has told you they don't always feel safe. That makes this serious: follow the rules for when it is serious. Say what you see in the messages that would make a person feel unsafe, plainly, with their dates. Don't weigh staying against leaving, don't suggest a talk to clear the air or counselling together, and don't advise confronting anyone or announcing that they are leaving: leaving can be the most dangerous moment, and it goes better with a plan made with someone who knows how. Point to a domestic abuse line, for a talk that commits them to nothing: ${HELPLINES} lists them by country, and give no number or address that you aren't certain of. Use no charts, cards or birds.`
         : `${reader} is weighing up ${BOND[kind]}: stay or go. You don't get a vote and you don't give one. Set out what the messages show about how it is now, what has been tried, what changed afterwards, and what keeps coming back. Say what staying would ask of ${reader}, and what leaving would. Say which of their reasons the messages support and which they don't. Be fair to everyone who isn't here to answer. End with the question that you think decides it. If the messages show anyone being controlled, threatened or hurt, stop weighing and follow the rules for when it is serious.`,
   },
 

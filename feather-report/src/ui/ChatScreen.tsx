@@ -50,7 +50,9 @@ export function ChatScreen({ id }: { id: string }) {
       <div className="chat-title">
         <Stamp bird={KIND_BIRDS[chat.kind]} size={104} />
         <div>
-          <h1>{chat.title}</h1>
+          <h1>
+            <bdi>{chat.title}</bdi>
+          </h1>
           <p>
             {thousands(chat.total)} messages from {appName(chat.source)}
             {chat.from > 0 && `, ${shortDate(chat.from)} to ${shortDate(chat.to)}`}

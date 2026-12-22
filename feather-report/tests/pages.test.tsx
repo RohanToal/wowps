@@ -6,6 +6,7 @@ import { sampleDoc, sampleFollowUps, SAMPLES, sampleView } from "@/engine/sample
 import type { Features, ReportView } from "@/shared";
 import { BackendProvider } from "@/ui/backend";
 import { http } from "@/ui/http";
+import { AskField } from "@/ui/Asks";
 import { FollowUps } from "@/ui/FollowUps";
 import { Faq, Privacy } from "@/ui/Info";
 import { Landing } from "@/ui/Landing";
@@ -42,6 +43,7 @@ const view = (changes: Partial<ReportView> = {}): ReportView => ({
   mine: true,
   kind: "love",
   chatGone: false,
+  unsafe: false,
   doc,
   mutters: [],
   problem: null,
@@ -69,6 +71,15 @@ describe("a report page, drawn on the server", () => {
     for (const secret of ["Is it over?", "Turn the link off", "Delete this report", "/chats/chat"]) expect(html).not.toContain(secret);
   });
 
+  it("offers more afterwards, unless they said they don't feel safe", () => {
+    expect(report()).toContain("What next?");
+    expect(report()).toContain(`<bdi>${doc.next[0]}</bdi>`);
+    const html = report({ about: "stay", asked: "Stay or go", unsafe: true });
+    expect(html).toContain("If someone else uses this device");
+    expect(html).toContain("Delete this report");
+    for (const more of ["What next?", "Choose from all", doc.next[0]]) expect(html).not.toContain(more);
+  });
+
   it("waits, mutters and fails", () => {
     expect(report({ status: "waiting", doc: null })).toContain("Frank is reading");
     const messages = [{ who: 1, at: Date.UTC(2026, 0, 5), text: "a".repeat(400), kind: "text" as const }];
@@ -77,6 +88,27 @@ describe("a report page, drawn on the server", () => {
     expect(html).not.toContain("a".repeat(200));
     expect(report({ status: "failed", doc: null, problem: "Frank can't get to his desk." })).toContain("Frank can’t get to his desk.");
     expect(report({ status: "failed", doc: null, problem: "No.", chatGone: true })).not.toContain("Try again");
+  });
+});
+
+describe("a question before a report", () => {
+  const two = [
+    { id: 0, name: "Nora", aliases: [] },
+    { id: 1, name: "Eli", aliases: [] },
+  ];
+  const ask = (id: string, picks: string[]) =>
+    draw(
+      <AskField
+        ask={allAsks("stay", { kind: "love", other: "Eli", reported: true }).find((a) => a.id === id)!}
+        value={{ picks, words: "" }}
+        pickable={{ people: two, me: 0, chats: [] }}
+        onChange={() => {}}
+      />,
+    );
+
+  it("says where to get help only to someone who needs it", () => {
+    for (const fine of [[], ["Yes"], ["I’d rather not say"]]) expect(ask("safe", fine)).not.toContain("findahelpline");
+    for (const not of ["No", "Not always"]) expect(ask("safe", [not])).toContain('<a href="https://findahelpline.com" rel="noreferrer">findahelpline.com</a> lists them by country.');
   });
 });
 

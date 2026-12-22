@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react";
 import { optionsFor, type Answer, type Ask, type Pickable } from "../engine/followups";
-import { Hand } from "./bits";
+import { Hand, WithHelpline } from "./bits";
 
 export type Given = Pick<Answer, "picks" | "words">;
 const NOTHING: Given = { picks: [], words: "" };
@@ -69,7 +69,9 @@ export function AskField({ ask, value = NOTHING, pickable, ideas = [], onChange 
           {ideas.map((idea) => (
             <li key={idea}>
               <button type="button" aria-pressed={value.words === idea} aria-controls={id} onClick={() => onChange({ ...value, words: value.words === idea ? "" : idea })}>
-                <Hand>{idea}</Hand>
+                <Hand>
+                  <bdi>{idea}</bdi>
+                </Hand>
               </button>
             </li>
           ))}
@@ -77,7 +79,7 @@ export function AskField({ ask, value = NOTHING, pickable, ideas = [], onChange 
       )}
       {ask.note && value.picks.some((p) => ask.note!.picks.includes(p)) && (
         <p className="note" role="status">
-          {ask.note.text}
+          <WithHelpline>{ask.note.text}</WithHelpline>
         </p>
       )}
     </fieldset>

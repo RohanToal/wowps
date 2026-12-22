@@ -1,5 +1,5 @@
 import type { Row } from "@libsql/client";
-import { MOST_CHATS } from "../engine/followups";
+import { feelsUnsafe, MOST_CHATS } from "../engine/followups";
 import type { ReportDoc } from "../engine/markup";
 import { joined } from "../engine/material";
 import type { Order } from "../engine/prompts";
@@ -38,7 +38,7 @@ const openMutters = (row: Row) => (row.mutters ? unseal<Mutter[]>(`report:${row.
 const PROBLEMS: Record<string, (name: string) => string> = {
   busy: (name) => `${name}'s desk is buried right now. Try again in a few minutes.`,
   key: (name) => `${name} can't get to the desk. Whoever runs this site needs to check its Claude API key or credit.`,
-  refused: (name) => `${name} read this one and put the pen down. There won't be a report about it.`,
+  refused: (name) => `${name} read this one and wouldn't write about it. A second try sometimes goes differently, and so does another report.`,
   cut: () => "The report was cut off before it was finished. Try again.",
   gone: () => "Something kept interrupting this report. Try again, or order a new one.",
   broken: (name) => `Something broke while ${name} was writing. Try again.`,
@@ -198,6 +198,7 @@ export async function viewReport(id: string, owner: string | null): Promise<{ vi
       problem: row.status === "failed" ? (PROBLEMS[String(row.problem)] ?? PROBLEMS.broken)(name) : null,
       chatIds: mine ? await chatsRead(id) : [],
       chatGone: !mine || !(await readable(id)),
+      unsafe: mine && feelsUnsafe(request.answers),
     },
   };
 }
