@@ -1,5 +1,7 @@
 import { Problem } from "../shared";
 import { all, db } from "./db";
+import { digest } from "./seal";
+import { settings } from "./settings";
 
 const DAY = 86_400_000;
 const today = () => Math.floor(Date.now() / DAY);
@@ -27,3 +29,13 @@ export async function spend(limits: Limit[]): Promise<void> {
     "write",
   );
 }
+
+/** Chats cost nothing to keep and do take up space, so one address can only send so many of them a day. */
+export const allowUpload = (address: string): Promise<void> =>
+  spend([
+    {
+      key: `uploads:${digest(address)}`,
+      most: settings().addressDaily,
+      message: "Too many chats have been sent from your network today. Come back tomorrow.",
+    },
+  ]);

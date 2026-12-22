@@ -1,6 +1,7 @@
 import { unpackNewer } from "@/engine/wire";
 import { addMessages, deleteChat, describeChat } from "@/server/chats";
-import { readChat, route } from "@/server/http";
+import { addressOf, readChat, route } from "@/server/http";
+import { allowUpload } from "@/server/limits";
 import { requireOwner } from "@/server/visitors";
 import { Problem } from "@/shared";
 
@@ -9,6 +10,7 @@ export const GET = route(async (_, { id }) => describeChat(id, await requireOwne
 /** Newer messages from the same chat. */
 export const PATCH = route(async (request, { id }) => {
   const owner = await requireOwner();
+  await allowUpload(addressOf(request));
   const sent = await readChat(request);
   let newer;
   try {

@@ -8,7 +8,7 @@ import { pack, packNewer, unpack, unpackNewer } from "@/engine/wire";
 import { addMessages, chatNumbers, deleteChat, describeChat, listChats, openChat, saveChat, tidy } from "@/server/chats";
 import { closeDb, one, run } from "@/server/db";
 import { writeReport } from "@/server/desk";
-import { spend } from "@/server/limits";
+import { allowUpload, spend } from "@/server/limits";
 import { deleteReport, orderReport, retryReport, shareReport, viewReport } from "@/server/reports";
 import { digest, seal, unseal } from "@/server/seal";
 import { deleteOwner, emailOf, newCode, newOwner, newSession, ownerOf, readEmail, redeemCode } from "@/server/visitors";
@@ -362,6 +362,18 @@ describe("limits", () => {
     expect(await code(spend([mine, shared]))).toBe("limit");
     expect(Number((await one("SELECT count FROM uses WHERE key = 't:shared'"))!.count)).toBe(2);
   });
+  it("takes so many chats a day from one address", async () => {
+    vi.stubEnv("LIMIT_PER_ADDRESS", "2");
+    try {
+      await allowUpload("203.0.113.9");
+      await allowUpload("203.0.113.9");
+      expect(await code(allowUpload("203.0.113.9"))).toBe("limit");
+      expect(await code(allowUpload("203.0.113.10"))).toBe("fine");
+    } finally {
+      vi.stubEnv("LIMIT_PER_ADDRESS", "500");
+    }
+  });
+
   it("writes five reports at once for one person, and not six", async () => {
     const { owner, chatId } = await start();
     for (let i = 0; i < 5; i++) await orderReport(owner, chatId, order, "a");
