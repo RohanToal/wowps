@@ -14,8 +14,65 @@ function Contact({ children }: { children: string }) {
   return BRAND.contact ? <a href={`mailto:${BRAND.contact}`}>{children}</a> : null;
 }
 
-export function Privacy({ features: f }: { features: Features }) {
+function Deleting() {
   const { Link } = useNav();
+  return (
+    <>
+      <h2>Deleting things</h2>
+      <p>
+        Every chat and every report has its own delete button, and <Link href="/chats">Your chats</Link> has one that deletes everything at once.
+        It happens straight away. Deleting a chat also deletes every report that was written from it, including any that read it together with your
+        other chats.
+      </p>
+    </>
+  );
+}
+
+/** For the preview, where nothing is kept anywhere but in the browser. */
+function LocalPrivacy({ features: f }: { features: Features }) {
+  return (
+    <Page className="narrow prose">
+      <h1>Privacy</h1>
+      <p className="lead">This preview runs inside one page. Your chats stay in this browser, and you can delete all of it yourself.</p>
+
+      <h2>Where things are kept</h2>
+      <p>
+        When you choose a file, your browser opens it on your device. Photos, videos and voice notes are left out, and so are other conversations
+        in the same file. The names, times and text of the chat you picked are saved in this browser, with your answers and your reports. There’s
+        no server behind this page for them to go to.
+      </p>
+
+      <h2>Who reads it</h2>
+      {f.ai ? (
+        <p>
+          Claude, an AI model made by Anthropic, through your own Claude account and under the terms that go with it. Nothing is sent until you
+          order a report. Then the text goes along with what you’ve told the writer and, for a follow-up, the last few reports on the same chat,
+          so the new one doesn’t repeat them. A very long chat is sent in part: how it began, everything recent, and the liveliest conversations in
+          between.
+        </p>
+      ) : (
+        <p>Nobody. Claude can’t be asked from here, so reports are made by counting, and your messages go no further.</p>
+      )}
+
+      <h2>How long it’s kept</h2>
+      <p>
+        Messages are deleted {days(f.keepDays)} after your last report, or {span(f.keepHoursUnused)} after you add them if you never ask for one, as
+        soon as this page is opened after that. Reports are kept until you delete them. Clearing this browser’s data removes everything.
+      </p>
+
+      <h2>Who can open a report</h2>
+      <p>Only someone using this browser. The preview can’t make links to share, but you can copy a report as text.</p>
+
+      <Deleting />
+
+      <h2>The other people in the chat</h2>
+      <p>They didn’t ask for this. Only add a chat you’re part of, and think about them before you share what comes out.</p>
+    </Page>
+  );
+}
+
+export function Privacy({ features: f }: { features: Features }) {
+  if (f.local) return <LocalPrivacy features={f} />;
   return (
     <Page className="narrow prose">
       <h1>Privacy</h1>
@@ -59,12 +116,7 @@ export function Privacy({ features: f }: { features: Features }) {
         first. Turn the link off and it stops working.
       </p>
 
-      <h2>Deleting things</h2>
-      <p>
-        Every chat and every report has its own delete button, and <Link href="/chats">Your chats</Link> has one that deletes everything at once.
-        It happens straight away. Deleting a chat also deletes every report that was written from it, including any that read it together with your
-        other chats.
-      </p>
+      <Deleting />
 
       <h2>Cookies</h2>
       <p>
@@ -107,8 +159,9 @@ export function Faq({ features: f }: { features: Features }) {
       {!f.ai && (
         <Question ask="Why does my report only have numbers in it?">
           <p>
-            This copy of the site has no AI connected. Until whoever runs it adds a Claude API key, reports are made by counting. Everything else
-            works the same.
+            {f.local
+              ? "Claude can’t be asked from here, so reports are made by counting. Open this page in Claude, signed in, and allow it to use Claude when it asks. Everything else works the same."
+              : "This copy of the site has no AI connected. Until whoever runs it adds a Claude API key, reports are made by counting. Everything else works the same."}
           </p>
         </Question>
       )}
@@ -139,6 +192,7 @@ export function Faq({ features: f }: { features: Features }) {
       <Question ask="What does it cost?">
         <p>
           Nothing. Every report is free and whole, every follow-up included, and all three writers are there from the start.
+          {f.local && f.ai && " In this preview the reading is done through your own Claude account, so each report counts towards your plan’s limits."}
         </p>
       </Question>
       <Question ask="Can I ask for something specific?">

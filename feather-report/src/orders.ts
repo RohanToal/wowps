@@ -1,12 +1,74 @@
 import { allAsks, askedFor, FEWEST_CHATS, isFollowUp, readAnswers, sayAnswer, sceneOf, unanswered } from "./engine/followups";
 import { asText, type ReportDoc } from "./engine/markup";
-import { chatNames } from "./engine/material";
+import { chatNames, joined, type Material } from "./engine/material";
+import type { Moment } from "./engine/moments";
 import type { Order, Past } from "./engine/prompts";
-import type { Chat } from "./engine/types";
+import type { Chat, ChatKind } from "./engine/types";
 import { isWriter } from "./engine/writers";
-import { Problem } from "./shared";
+import { Problem, type Mutter, type ReportSummary } from "./shared";
 
-/** How an order is read, and what earlier ones leave behind. The server and the preview both work this way. */
+/** How an order is read, what is kept of it, and what earlier ones leave behind. The server and the preview both work this way. */
+
+/** What was asked for, and enough about the chat to show the report after the chat is gone. */
+export interface PlacedOrder extends Order {
+  /** In words: the question, or the name of the follow-up. */
+  asked: string;
+  kind: ChatKind;
+  people: string[];
+  /** Which of the people is the reader. */
+  me: number;
+  total: number;
+  /** Names of the chats, when more than one was read. */
+  chats?: string[];
+}
+
+export function requestFrom(order: Order & { asked: string }, chats: Chat[]): PlacedOrder {
+  const { chat, parts } = joined(chats);
+  return {
+    ...order,
+    kind: chats[0].kind,
+    people: chat.people.map((p) => p.name),
+    me: chat.me,
+    total: chat.messages.length,
+    ...(parts.length > 1 && { chats: parts.map((p) => p.name) }),
+  };
+}
+
+export const summaryOf = (
+  report: Pick<ReportSummary, "id" | "created" | "status" | "shared">,
+  request: PlacedOrder,
+  doc: ReportDoc | null,
+): ReportSummary => ({
+  id: report.id,
+  created: report.created,
+  status: report.status,
+  writer: request.writer,
+  title: doc?.title ?? "",
+  about: request.about ?? null,
+  asked: request.asked,
+  shared: report.shared,
+});
+
+/** Why there is no report, in words for whoever is waiting for it. */
+export const PROBLEMS: Record<string, (name: string) => string> = {
+  busy: (name) => `${name}'s desk is buried right now. Try again in a few minutes.`,
+  refused: (name) => `${name} read this one and wouldn't write about it. A second try sometimes goes differently, and so does another report.`,
+  cut: () => "The report was cut off before it was finished. Try again.",
+  gone: () => "Something kept interrupting this report. Try again, or order a new one.",
+  broken: (name) => `Something broke while ${name} was writing. Try again.`,
+};
+
+/** What the writer mutters over which messages. `written` is null when nobody wrote any. */
+export function muttersFor({ chat }: Material, moments: Moment[], written: string[] | null, { writer, language }: Order): Mutter[] {
+  // The built-in remarks are in English and in Frank's voice, so they only stand in for him.
+  const notes = written ?? (writer === "frank" && /^english$/i.test(language) ? moments.map((m) => m.note) : []);
+  return moments
+    .map((m, i) => ({
+      messages: chat.messages.slice(m.from, m.to + 1).map(({ who, at, text, kind }) => ({ who, at, text: text.slice(0, 400), kind })),
+      note: notes[i] ?? "",
+    }))
+    .filter((m) => m.note);
+}
 
 /** A report ordered before this one, about the same chat or chats and no others. */
 export interface Earlier {

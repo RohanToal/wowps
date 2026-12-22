@@ -113,6 +113,13 @@ export function sampleView(slug: string, about: string | null = null): SampleVie
   };
 }
 
+/** What the front page shows a piece of. */
+export function frontSample() {
+  const sample = findSample("quizteama-aguilera")!;
+  const { people, messages } = sampleChat(sample);
+  return { doc: sampleDoc(sample), people: people.map((p) => p.name), messages: messages.length, date: messages[messages.length - 1].at };
+}
+
 /** Which follow-ups have a finished one to read. */
 export const sampleFollowUps = () => SAMPLES.flatMap((s) => s.more.map(({ about, writer }) => ({ about, writer, slug: s.slug })));
 

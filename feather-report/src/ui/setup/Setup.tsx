@@ -11,7 +11,7 @@ import { WRITERS, type WriterId } from "../../engine/writers";
 import { useBackend, useMe, wordsFor } from "../backend";
 import { Busy, Trouble } from "../bits";
 import { nextHref } from "../Catalogue";
-import { useSteps } from "../hooks";
+import { useDraft, useSteps } from "../hooks";
 import { KindStamps } from "../Landing";
 import { listNames } from "../Letter";
 import { Login } from "../Login";
@@ -46,9 +46,9 @@ export function Setup({ kind: given, sample: slug, into, also = [] }: {
   const [parsed, setParsed] = useState<ParsedChat | null>(null);
   const [people, setPeople] = useState<Draft[]>([]);
   const [me, setMe] = useState<Draft | null>(null);
-  const [writer, setWriter] = useState<WriterId>("frank");
+  const [writer, setWriter] = useDraft<WriterId>("setup writer", "frank");
   const [language, setLanguage] = useState("English");
-  const [context, setContext] = useState("");
+  const [context, setContext] = useDraft("setup context", "");
   const [saved, setSaved] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [trouble, setTrouble] = useState("");
@@ -115,9 +115,11 @@ export function Setup({ kind: given, sample: slug, into, also = [] }: {
   const terms = (
     <p className="small">
       Only send a chat you’re part of.{" "}
-      {visitor && !visitor.features.ai
-        ? "No AI is connected to this copy of the site, so you’ll get a report made by counting. Names, times and text go no further than here."
-        : "Names, times and text go to this site and to Claude, the AI that does the reading."}{" "}
+      {!visitor || visitor.features.ai
+        ? visitor?.features.local
+          ? "Names, times and text go to Claude, the AI that does the reading, through your own Claude account. They’re kept in this browser and nowhere else."
+          : "Names, times and text go to this site and to Claude, the AI that does the reading."
+        : "No AI is connected to this copy of the site, so you’ll get a report made by counting. Names, times and text go no further than here."}{" "}
       <Link href="/privacy">What happens to them</Link>
     </p>
   );

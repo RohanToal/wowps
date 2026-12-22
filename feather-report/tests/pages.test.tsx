@@ -16,7 +16,7 @@ import { SampleScreen } from "@/ui/SampleScreen";
 import { Setup } from "@/ui/setup/Setup";
 
 /** Draws a page the way the server does, where there is no window to lean on. */
-const nav: Nav = { Link: (props: LinkProps) => <a {...props} />, go: () => {} };
+const nav: Nav = { Link: (props: LinkProps) => <a {...props} />, go: () => {}, anchor: () => "" };
 const draw = (page: ReactNode) =>
   renderToString(
     <NavContext value={nav}>
@@ -28,7 +28,7 @@ const draw = (page: ReactNode) =>
 
 const [love, quiz] = SAMPLES;
 const doc = sampleDoc(love);
-const features: Features = { ai: true, mail: true, keepDays: 7, keepHoursUnused: 48 };
+const features: Features = { ai: true, mail: true, keepDays: 7, keepHoursUnused: 48, local: false };
 const view = (changes: Partial<ReportView> = {}): ReportView => ({
   id: "abc",
   chatIds: ["chat"],
@@ -122,6 +122,18 @@ describe("the other pages, drawn on the server", () => {
     expect(draw(<Privacy features={features} />)).toContain("Your email address, if you leave one");
     expect(draw(<Privacy features={{ ...features, ai: false, mail: false }} />)).not.toContain("Your email address");
     expect(draw(<Faq features={features} />)).toContain("Every report is free and whole");
+  });
+
+  it("say something else in the preview, which has no server", () => {
+    const f = { ...features, mail: false, local: true };
+    const front = draw(<Landing features={f} excerpt={{ doc, people: [], messages: 1, date: 0 }} />);
+    const privacy = draw(<Privacy features={f} />);
+    expect(front).toContain("through your own Claude account");
+    expect(draw(<Landing features={{ ...f, ai: false }} excerpt={{ doc, people: [], messages: 1, date: 0 }} />)).toContain("Your messages stay in this browser.");
+    expect(privacy).toContain("no server behind this page");
+    expect(draw(<Privacy features={{ ...f, ai: false }} />)).toContain("your messages go no further");
+    expect(draw(<Faq features={f} />)).toContain("counts towards your plan’s limits");
+    for (const page of [front, privacy]) expect(page).not.toMatch(/encrypted|cookie|30 days|turn on its link|Make a link/i);
   });
 
   it("show every follow-up, with the questions it asks", () => {

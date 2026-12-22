@@ -1,11 +1,8 @@
 import type { Row } from "@libsql/client";
 import { feelsUnsafe, MOST_CHATS } from "../engine/followups";
 import type { ReportDoc } from "../engine/markup";
-import { joined } from "../engine/material";
-import type { Order } from "../engine/prompts";
-import type { ChatKind } from "../engine/types";
 import { WRITERS } from "../engine/writers";
-import { pastOf, readOrder, type Earlier } from "../orders";
+import { pastOf, PROBLEMS, readOrder, requestFrom, summaryOf, type Earlier, type PlacedOrder } from "../orders";
 import { Problem, type Mutter, type ReportStatus, type ReportSummary, type ReportView } from "../shared";
 import { EXPIRED, keepLonger, openChat } from "./chats";
 import { all, one, run, together } from "./db";
@@ -13,36 +10,16 @@ import { spend } from "./limits";
 import { digest, newId, seal, unseal } from "./seal";
 import { settings } from "./settings";
 
-/** What was asked for, and enough about the chat to show the report after the chat is gone. */
-export interface Request extends Order {
-  /** In words: the question, or the name of the follow-up. */
-  asked: string;
-  kind: ChatKind;
-  people: string[];
-  /** Which of the people is the reader. */
-  me: number;
-  total: number;
-  /** Names of the chats, when more than one was read. */
-  chats?: string[];
-}
-
 /** A report that hasn't been heard from for this long was cut off, by a restart for example. */
 export const STALE = 90_000;
 export const MOST_TRIES = 4;
 const MOST_AT_ONCE = 5;
 
-export const openRequest = (row: Row) => unseal<Request>(`report:${row.id}:request`, row.request);
+export const openRequest = (row: Row) => unseal<PlacedOrder>(`report:${row.id}:request`, row.request);
 const openDoc = (row: Row) => (row.doc ? unseal<ReportDoc>(`report:${row.id}:doc`, row.doc) : null);
 const openMutters = (row: Row) => (row.mutters ? unseal<Mutter[]>(`report:${row.id}:mutters`, row.mutters) : []);
 
-const PROBLEMS: Record<string, (name: string) => string> = {
-  busy: (name) => `${name}'s desk is buried right now. Try again in a few minutes.`,
-  key: (name) => `${name} can't get to the desk. Whoever runs this site needs to check its Claude API key or credit.`,
-  refused: (name) => `${name} read this one and wouldn't write about it. A second try sometimes goes differently, and so does another report.`,
-  cut: () => "The report was cut off before it was finished. Try again.",
-  gone: () => "Something kept interrupting this report. Try again, or order a new one.",
-  broken: (name) => `Something broke while ${name} was writing. Try again.`,
-};
+const KEY_PROBLEM = (name: string) => `${name} can't get to the desk. Whoever runs this site needs to check its Claude API key or credit.`;
 
 const holders = (list: unknown[]) => list.map(() => "?").join(", ");
 
@@ -93,15 +70,6 @@ export async function orderReport(owner: string, chatId: string, input: Record<s
     ]);
   }
   const id = newId();
-  const { chat, parts } = joined(chats);
-  const request: Request = {
-    ...order,
-    kind: chats[0].kind,
-    people: chat.people.map((p) => p.name),
-    me: chat.me,
-    total: chat.messages.length,
-    ...(parts.length > 1 && { chats: parts.map((p) => p.name) }),
-  };
   await together(
     [
       "INSERT INTO reports (id, chat, owner, created, status, beat, counted, request) VALUES (?, ?, ?, ?, 'waiting', ?, ?, ?)",
@@ -111,7 +79,7 @@ export async function orderReport(owner: string, chatId: string, input: Record<s
       now,
       now,
       s.ai ? 0 : 1,
-      seal(`report:${id}:request`, request),
+      seal(`report:${id}:request`, requestFrom(order, chats)),
     ],
     ...ids.map((c, place): [string, ...(string | number)[]] => ["INSERT INTO readings (report, chat, place) VALUES (?, ?, ?)", id, c, place]),
   );
@@ -119,18 +87,8 @@ export async function orderReport(owner: string, chatId: string, input: Record<s
   return id;
 }
 
-function summary(row: Row, request: Request, doc: ReportDoc | null): ReportSummary {
-  return {
-    id: String(row.id),
-    created: Number(row.created),
-    status: row.status as ReportStatus,
-    writer: request.writer,
-    title: doc?.title ?? "",
-    about: request.about ?? null,
-    asked: request.asked,
-    shared: Boolean(Number(row.shared)),
-  };
-}
+const summary = (row: Row, request: PlacedOrder, doc: ReportDoc | null): ReportSummary =>
+  summaryOf({ id: String(row.id), created: Number(row.created), status: row.status as ReportStatus, shared: Boolean(Number(row.shared)) }, request, doc);
 
 /** Every report under every chat it was written from. */
 export async function summaries(owner: string, chatId?: string): Promise<Map<string, ReportSummary[]>> {
@@ -195,7 +153,7 @@ export async function viewReport(id: string, owner: string | null): Promise<{ vi
       me: request.me,
       messageCount: request.total,
       chats: request.chats ?? [],
-      problem: row.status === "failed" ? (PROBLEMS[String(row.problem)] ?? PROBLEMS.broken)(name) : null,
+      problem: row.status === "failed" ? (row.problem === "key" ? KEY_PROBLEM : (PROBLEMS[String(row.problem)] ?? PROBLEMS.broken))(name) : null,
       chatIds: mine ? await chatsRead(id) : [],
       chatGone: !mine || !(await readable(id)),
       unsafe: mine && feelsUnsafe(request.answers),

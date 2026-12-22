@@ -7,7 +7,7 @@ import { asText, curly } from "../engine/markup";
 import { clock, thousands } from "../engine/stats";
 import { WRITERS, type WriterId } from "../engine/writers";
 import { Problem, type ChatDetail, type ReportView } from "../shared";
-import { useBackend, useLinkTo, wordsFor } from "./backend";
+import { useBackend, useLinkTo, useMe, wordsFor } from "./backend";
 import { Bird } from "./Bird";
 import { Busy, Hand, Postmark, Stamp, Trouble } from "./bits";
 import { FollowUpRows, nextHref, QuestionLinks, questionsFor, suggestionsFor } from "./Catalogue";
@@ -117,6 +117,7 @@ export function ReportScreen({ id, first = null }: { id: string; first?: ReportV
 }
 
 function Reading({ view, lost, onOpen }: { view: ReportView; lost: boolean; onOpen: () => void }) {
+  const { me } = useMe();
   const writer = WRITERS[view.writer];
   const names = view.people;
   const readable = (view.doc?.blocks.length ?? 0) > 2;
@@ -161,7 +162,13 @@ function Reading({ view, lost, onOpen }: { view: ReportView; lost: boolean; onOp
             </button>
           </p>
         )}
-        {!done && <p className="small">You can close this page. The report will be under Your chats when it’s done.</p>}
+        {!done && (
+          <p className="small">
+            {me?.features.local
+              ? "Keep this page open until it’s done. You can look around in the meantime, and the report will be under Your chats."
+              : "You can close this page. The report will be under Your chats when it’s done."}
+          </p>
+        )}
         {lost && <Trouble>The connection dropped. We’re still trying, and nothing is lost.</Trouble>}
       </div>
     </Page>

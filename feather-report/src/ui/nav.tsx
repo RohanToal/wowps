@@ -8,6 +8,8 @@ export type LinkProps = AnchorHTMLAttributes<HTMLAnchorElement> & { href: string
 export interface Nav {
   Link: ComponentType<LinkProps>;
   go(href: string, how?: "push" | "replace"): void;
+  /** The place on the page that the address points at, without the #. */
+  anchor(): string;
 }
 
 export const NavContext = createContext<Nav | null>(null);

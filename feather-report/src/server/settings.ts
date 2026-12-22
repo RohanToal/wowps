@@ -71,6 +71,7 @@ export function features(): Features {
     mail: Boolean(s.smtpUrl && s.mailFrom && s.appUrl),
     keepDays: s.keepDays,
     keepHoursUnused: s.keepHoursUnused,
+    local: false,
   };
 }
 

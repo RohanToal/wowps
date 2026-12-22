@@ -18,7 +18,7 @@ import { Sure } from "./Sure";
 /** One chat: what has been written about it, and everything that still can be. */
 export function ChatScreen({ id }: { id: string }) {
   const backend = useBackend();
-  const { Link, go } = useNav();
+  const { Link, go, anchor } = useNav();
   const [chat, setChat] = useState<ChatDetail | null>(null);
   const [missing, setMissing] = useState(false);
   const [trouble, setTrouble] = useState("");
@@ -38,8 +38,8 @@ export function ChatScreen({ id }: { id: string }) {
   // Arriving from the end of a report, the list is what they came for. It isn't there until now.
   const loaded = chat !== null;
   useEffect(() => {
-    if (loaded && window.location.hash === "#next") document.getElementById("next")?.scrollIntoView();
-  }, [loaded]);
+    if (loaded && anchor() === "next") document.getElementById("next")?.scrollIntoView();
+  }, [loaded, anchor]);
 
   if (missing) return <NothingHere />;
   if (!chat) {

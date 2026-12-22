@@ -399,6 +399,7 @@ fieldset {
   padding-inline: 12px;
   border-radius: 10px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .top nav a:hover {
@@ -410,6 +411,21 @@ fieldset {
   align-items: center;
   gap: 10px;
   font: 400 1.35rem/1 var(--display);
+}
+
+@media (max-width: 379px) {
+  .top {
+    gap: 8px;
+  }
+
+  .top .logo {
+    gap: 8px;
+    font-size: 1.15rem;
+  }
+
+  .top nav a {
+    padding-inline: 8px;
+  }
 }
 
 .foot {
@@ -564,7 +580,7 @@ fieldset {
   --level: 122px;
   --bird: 112px;
   position: relative;
-  height: 268px;
+  height: 276px;
   overflow: hidden;
   text-align: left;
 }
@@ -669,15 +685,14 @@ fieldset {
 
 .wire-pause {
   position: absolute;
+  top: 0;
   right: 8px;
-  bottom: 6px;
   display: grid;
   place-items: center;
   width: 44px;
   height: 44px;
   border: 0;
-  border-radius: 50%;
-  background: var(--ground);
+  background: none;
   color: var(--ink-2);
 }
 

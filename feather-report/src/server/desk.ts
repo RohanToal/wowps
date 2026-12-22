@@ -4,13 +4,13 @@ import { gather, type Material } from "../engine/material";
 import { momentsIn } from "../engine/moments";
 import { mutterPrompt, reportPrompt, type Past } from "../engine/prompts";
 import { transcribeAll } from "../engine/select";
-import { pastOf } from "../orders";
-import { Problem, type Mutter } from "../shared";
+import { muttersFor, pastOf, type PlacedOrder } from "../orders";
+import { Problem } from "../shared";
 import { openChat } from "./chats";
 import { remark, write, WritingProblem } from "./claude";
 import { one, run } from "./db";
 import { tellOwner } from "./mail";
-import { chatsRead, earlierReports, MOST_TRIES, openRequest, STALE, type Request } from "./reports";
+import { chatsRead, earlierReports, MOST_TRIES, openRequest, STALE } from "./reports";
 import { seal } from "./seal";
 import { settings } from "./settings";
 
@@ -64,7 +64,7 @@ export async function writeReport(id: string): Promise<void> {
 const beat = (id: string) =>
   run("UPDATE reports SET beat = ? WHERE id = ? AND status = 'writing'", Date.now(), id).catch(() => {});
 
-async function compose(id: string, material: Material, request: Request, past: Past): Promise<ReportDoc> {
+async function compose(id: string, material: Material, request: PlacedOrder, past: Past): Promise<ReportDoc> {
   const transcripts = transcribeAll(material.parts, settings().transcriptTokens);
   const prompt = reportPrompt(material, transcripts, request, past);
 
@@ -93,19 +93,9 @@ async function compose(id: string, material: Material, request: Request, past: P
   }
 }
 
-async function mutter(id: string, material: Material, request: Request): Promise<void> {
-  const { chat } = material;
+async function mutter(id: string, material: Material, request: PlacedOrder): Promise<void> {
   const moments = momentsIn(material);
   if (!moments.length) return;
-  const save = (notes: string[]) => {
-    const mutters: Mutter[] = moments.map((m, i) => ({
-      messages: chat.messages.slice(m.from, m.to + 1).map(({ who, at, text, kind }) => ({ who, at, text: text.slice(0, 400), kind })),
-      note: notes[i],
-    }));
-    return run("UPDATE reports SET mutters = ? WHERE id = ?", seal(`report:${id}:mutters`, mutters.filter((m) => m.note)), id);
-  };
-  const written = await remark(mutterPrompt(chat, moments, request), moments.length);
-  // The built-in remarks are in English and in Frank's voice, so they only stand in for him.
-  if (written) await save(written);
-  else if (request.writer === "frank" && /^english$/i.test(request.language)) await save(moments.map((m) => m.note));
+  const mutters = muttersFor(material, moments, await remark(mutterPrompt(material.chat, moments, request), moments.length), request);
+  if (mutters.length) await run("UPDATE reports SET mutters = ? WHERE id = ?", seal(`report:${id}:mutters`, mutters), id);
 }

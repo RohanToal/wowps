@@ -10,7 +10,7 @@ import { AskField, type Given } from "./Asks";
 import { useBackend, wordsFor } from "./backend";
 import { Busy, Stamp, Trouble } from "./bits";
 import { questionsFor } from "./Catalogue";
-import { useSteps } from "./hooks";
+import { useDraft, useSteps } from "./hooks";
 import { KIND_BIRDS } from "./Landing";
 import { useNav } from "./nav";
 import { Newer } from "./Newer";
@@ -41,10 +41,10 @@ export function NextScreen({ id, about, ask = "", writer: given, also = [] }: {
 
   const [chat, setChat] = useState<ChatDetail | null>(null);
   const [mine, setMine] = useState<ChatSummary[]>([]);
-  const [picked, setPicked] = useState<string[]>(() => [...new Set([id, ...also])]);
-  const [replies, setReplies] = useState<Record<string, Given>>(ask && report.takes ? { [report.takes]: { picks: [], words: ask } } : {});
-  const [writer, setWriter] = useState<WriterId | null>(given ?? null);
-  const [language, setLanguage] = useState<string | null>(null);
+  const [picked, setPicked] = useDraft<string[]>("next chats", [...new Set([id, ...also])]);
+  const [replies, setReplies] = useDraft<Record<string, Given>>("next answers", ask && report.takes ? { [report.takes]: { picks: [], words: ask } } : {});
+  const [writer, setWriter] = useDraft<WriterId | null>("next writer", given ?? null);
+  const [language, setLanguage] = useDraft<string | null>("next language", null);
   const [fresh, setFresh] = useState(false);
   const [sending, setSending] = useState(false);
   const [missing, setMissing] = useState(false);
@@ -275,7 +275,7 @@ export function NextScreen({ id, about, ask = "", writer: given, also = [] }: {
           <h1>Any new messages?</h1>
           {across ? (
             <>
-              <p className="lead">If any of these chats have moved on, export them again and add the new files. Only what’s new is sent.</p>
+              <p className="lead">If any of these chats have moved on, export them again and add the new files. Only what’s new is added.</p>
               <div className="form">
                 {reading.map((c) => (
                   <NewerIn key={c.id} chat={c} onAdded={added} />
@@ -285,7 +285,7 @@ export function NextScreen({ id, about, ask = "", writer: given, also = [] }: {
           ) : (
             <>
               <p className="lead">
-                The last one here is from {shortDate(chat.to)}. If there are more by now, export the chat again and add the new file. Only what’s new is sent.
+                The last one here is from {shortDate(chat.to)}. If there are more by now, export the chat again and add the new file. Only what’s new is added.
               </p>
               <Newer chat={chat} onAdded={added} />
             </>

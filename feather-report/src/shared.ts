@@ -16,6 +16,8 @@ export interface Features {
   keepDays: number;
   /** Hours a chat is kept when no report is ever ordered. */
   keepHoursUnused: number;
+  /** True for the single-page preview: chats stay in the browser, and Claude is asked through the reader's own account. */
+  local: boolean;
 }
 
 export interface NewOrder extends Order {

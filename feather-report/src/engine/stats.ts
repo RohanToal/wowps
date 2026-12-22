@@ -1,7 +1,7 @@
 import type { Chat, Message } from "./types";
 
 const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
+export const HOUR = 60 * MINUTE;
 export const DAY = 24 * HOUR;
 /** After six quiet hours, the next message starts a new conversation… */
 const NEW_CONVERSATION = 6 * HOUR;

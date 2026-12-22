@@ -24,7 +24,7 @@ const OVERHEARD: Stop[] = [
   },
   {
     said: [
-      { who: "Jonas", mine: false, text: "we should DEFINITELY hang out soon!!", time: "March" },
+      { who: "Jonas", mine: false, text: "we NEED to hang out soon!!", time: "March" },
       { who: "You", mine: true, text: "yes!! soon", time: "March" },
     ],
     note: "It’s December.",
@@ -115,7 +115,11 @@ export function Landing({ features, excerpt }: { features: Features; excerpt: Ex
             </Link>
           </p>
           <p className="small">
-            Free, and there’s no account to make. Your messages are deleted after {features.keepDays} days.
+            {features.local
+              ? features.ai
+                ? "Every report is free. The reading is done through your own Claude account, so it counts towards your plan’s limits."
+                : "Free, and there’s no account to make. Your messages stay in this browser."
+              : `Free, and there’s no account to make. Your messages are deleted after ${features.keepDays} days.`}
           </p>
         </div>
       </section>
@@ -229,26 +233,36 @@ export function Landing({ features, excerpt }: { features: Features; excerpt: Ex
           <dl>
             <div>
               <dt>Opened on your device</dt>
-              <dd>The export is unpacked in your browser. Photos, videos and voice notes never leave it. Only names, times and text are sent.</dd>
+              <dd>
+                {features.local
+                  ? "The export is unpacked in your browser, and the chat stays there. This preview has no server to send it to."
+                  : "The export is unpacked in your browser. Photos, videos and voice notes never leave it. Only names, times and text are sent."}
+              </dd>
             </div>
             <div>
-              <dt>Encrypted, then deleted</dt>
+              <dt>{features.local ? "Deleted afterwards" : "Encrypted, then deleted"}</dt>
               <dd>
-                Chats are stored encrypted and deleted {features.keepDays} days after your last report, or after {span(features.keepHoursUnused)} if you
+                Chats are {!features.local && "stored encrypted and "}deleted {features.keepDays} days after your last report, or after {span(features.keepHoursUnused)} if you
                 never ask for one. You can delete everything sooner with one button.
               </dd>
             </div>
             <div>
               <dt>{features.ai ? "Read by an AI" : "Read by nobody, so far"}</dt>
               <dd>
-                {features.ai
-                  ? "The text goes to Claude, made by Anthropic, which doesn’t train on it and deletes it within 30 days."
-                  : "No AI is connected to this copy of the site, so reports are made by counting and the text goes no further."}
+                {!features.ai
+                  ? "No AI is connected to this copy of the site, so reports are made by counting and the text goes no further."
+                  : features.local
+                    ? "When you order a report, the text goes to Claude, made by Anthropic, through your own Claude account."
+                    : "The text goes to Claude, made by Anthropic, which doesn’t train on it and deletes it within 30 days."}
               </dd>
             </div>
             <div>
-              <dt>Private until you say so</dt>
-              <dd>A report opens only in your browser until you turn on its link. You can turn it off again.</dd>
+              <dt>{features.local ? "Private" : "Private until you say so"}</dt>
+              <dd>
+                {features.local
+                  ? "A report opens only in this browser. You can copy it as text to pass it on."
+                  : "A report opens only in your browser until you turn on its link. You can turn it off again."}
+              </dd>
             </div>
           </dl>
           <p>

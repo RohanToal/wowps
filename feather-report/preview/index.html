@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Feather Report preview</title>
+    <meta
+      name="claude:search"
+      content="A web app where Frank, a cartoon pigeon, reads an exported WhatsApp, iMessage, Instagram, Messenger, Telegram, LINE or KakaoTalk chat and writes an honest, funny report about everyone in it. You add a chat file or try a made-up one, say who's who, pick one of three bird writers, read the report, then order any of 20 follow-up reports that each ask a few questions first. Pink ground, white cards, bird postage stamps. Also known as a chat analyzer or relationship report."
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="app.css" />
+    <style>
+      .elsewhere #app {
+        visibility: hidden;
+      }
+    </style>
+    <script>
+      if (location.hash.length > 1) document.documentElement.classList.add("elsewhere");
+    </script>
+  </head>
+  <body>
+    <div id="app"><!-- first page --></div>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type Dispatch, type RefObject, type SetStateAction } from "react";
 
 /** False on the server and during the first render. */
 export function useMedia(query: string): boolean {
@@ -57,12 +57,37 @@ export function useSteps<Step extends string>(first: Step): { step: Step; from: 
     return () => window.removeEventListener("popstate", moved);
   }, [first]);
   const to = (next: Step) => {
-    const place = { step: next, from: at.step };
+    // Whatever else is noted there belongs to the router.
+    const place = { ...window.history.state, step: next, from: at.step };
     window.history.pushState(place, "");
     setAt(place);
     window.scrollTo(0, 0);
   };
   return { ...at, to };
+}
+
+const onScreen = new Map<string, unknown>();
+let handedOver: Record<string, unknown> = {};
+
+/** What is being filled in right now. The preview saves it when a new version takes over the page, and puts it back. */
+export const drafts = {
+  save: (): Record<string, unknown> => Object.fromEntries(onScreen),
+  restore: (saved: Record<string, unknown>) => {
+    handedOver = saved;
+  },
+};
+
+/** State that somebody typed. It lasts exactly as long as its screen does. */
+export function useDraft<T>(name: string, first: T): [T, Dispatch<SetStateAction<T>>] {
+  const [value, setValue] = useState<T>(() => (Object.hasOwn(handedOver, name) ? (handedOver[name] as T) : first));
+  useEffect(() => {
+    delete handedOver[name];
+    onScreen.set(name, value);
+    return () => {
+      onScreen.delete(name);
+    };
+  }, [name, value]);
+  return [value, setValue];
 }
 
 /** Copies text and says so for a moment. */
