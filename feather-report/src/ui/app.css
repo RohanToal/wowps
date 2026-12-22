@@ -183,6 +183,11 @@ svg {
   flex: none;
 }
 
+/* Focus is moved to a heading, never by hand, so it doesn't need a ring. */
+[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
 :focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 3px;
@@ -352,7 +357,7 @@ textarea {
   resize: vertical;
 }
 
-input:focus,
+input:not([type="radio"], [type="checkbox"]):focus,
 select:focus,
 textarea:focus {
   border-color: var(--ink);
@@ -1646,6 +1651,11 @@ fieldset {
   white-space: nowrap;
 }
 
+.bar-name.number {
+  direction: rtl;
+  text-align: left;
+}
+
 .bars.above {
   gap: 16px;
 }
@@ -2253,6 +2263,10 @@ input[type="checkbox"] {
   height: 22px;
   margin: 0;
   accent-color: var(--red);
+}
+
+input[type="radio"] {
+  border-radius: 50%;
 }
 
 .join select {

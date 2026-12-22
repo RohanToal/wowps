@@ -7,6 +7,7 @@ import type { Features, ReportView } from "@/shared";
 import { BackendProvider } from "@/ui/backend";
 import { http } from "@/ui/http";
 import { AskField } from "@/ui/Asks";
+import { ChartView } from "@/ui/charts";
 import { FollowUps } from "@/ui/FollowUps";
 import { Faq, Privacy } from "@/ui/Info";
 import { Landing } from "@/ui/Landing";
@@ -134,6 +135,18 @@ describe("the other pages, drawn on the server", () => {
     expect(draw(<Privacy features={{ ...f, ai: false }} />)).toContain("your messages go no further");
     expect(draw(<Faq features={f} />)).toContain("counts towards your plan’s limits");
     for (const page of [front, privacy]) expect(page).not.toMatch(/encrypted|cookie|30 days|turn on its link|Make a link/i);
+  });
+
+  it("keep the reader in a chart of a big group", () => {
+    const people = Array.from({ length: 14 }, (_, id) => ({ id, name: id === 3 ? "+44 7700 900123" : `Person ${id}` }));
+    const rows = people.map(({ id }) => ({ who: id, value: 100 - id }));
+    const chart = (me: number) => draw(<ChartView chart={{ kind: "balance", total: rows.reduce((n, r) => n + r.value, 0), rows }} cast={{ people, me }} />).split("<details")[0];
+    expect(chart(13)).toContain("Person 13 (you)");
+    expect(chart(13)).toContain("6 others");
+    expect(chart(13)).not.toContain("Person 7<");
+    expect(chart(0)).toContain("Person 7<");
+    expect(chart(0)).toContain("6 others");
+    expect(chart(0)).toContain('class="bar-name number"');
   });
 
   it("show every follow-up, with the questions it asks", () => {

@@ -32,7 +32,8 @@ export function splitPerson(people: Draft[], person: Draft, chat: ParsedChat): D
   return [...people.filter((p) => p !== person), ...originals].sort((a, b) => b.messages - a.messages);
 }
 
-const isNumber = (name: string) => /^\+?[\d\s().-]{6,}$/.test(name);
+/** People who aren't in your contacts go by their phone number. */
+export const isNumber = (name: string) => /^\+?[\d\s().-]{6,}$/.test(name);
 const words = (name: string) =>
   name
     .toLowerCase()

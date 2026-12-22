@@ -2,6 +2,7 @@
 
 import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import type { Chart, Comparison } from "../engine/markup";
+import { isNumber } from "../engine/people";
 import { duration, percent, thousands } from "../engine/stats";
 import { useWidth } from "./hooks";
 
@@ -138,7 +139,10 @@ function Bars({ rows, above }: { above?: boolean; rows: { key: number; name: str
     <ul className={above ? "bars above" : "bars"}>
       {rows.map((r) => (
         <li key={r.key} tabIndex={0} aria-label={`${r.name}: ${r.label}. ${r.more}`}>
-          <span className="bar-name">{r.name}</span>
+          {/* Phone numbers begin alike, so theirs are cut off at the front. */}
+          <span className={isNumber(r.name) ? "bar-name number" : "bar-name"}>
+            <bdi>{r.name}</bdi>
+          </span>
           <span className="bar-track">
             <span className="bar" style={{ width: `calc((100% - 5.2rem) * ${r.value / most})`, background: r.colour }} data-value={r.more} data-label={r.name} />
             <span className="bar-value">{r.label}</span>
@@ -401,10 +405,12 @@ export function ChartView({ chart, cast }: { chart: Chart; cast: Cast }) {
   }
 }
 
-/** The busiest eight, and everyone else in one row. */
+/** The busiest eight, with the reader always one of them, and everyone else in one row. */
 function topRows(rows: { who: number; value: number }[], cast: Cast, more: (value: number) => string) {
-  const top = rows.slice(0, rows.length > 9 ? 8 : 9);
-  const rest = rows.slice(top.length);
+  let top = rows.slice(0, rows.length > 9 ? 8 : 9);
+  const me = rows.find((r) => r.who === cast.me);
+  if (me && !top.includes(me)) top = [...top.slice(0, -1), me];
+  const rest = rows.filter((r) => !top.includes(r));
   const left = rest.reduce((n, r) => n + r.value, 0);
   return [
     ...top.map((r) => ({ key: r.who, name: who(cast, r.who), value: r.value, label: thousands(r.value), more: more(r.value), colour: colourIn(cast, r.who) })),

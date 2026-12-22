@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { BRAND } from "../brand";
 import { FOLLOW_UP_IDS } from "../engine/followups";
 import { asText, curly } from "../engine/markup";
@@ -12,7 +13,7 @@ import { Bird } from "./Bird";
 import { Busy, Hand, Postmark, Stamp, Trouble } from "./bits";
 import { FollowUpRows, nextHref, QuestionLinks, questionsFor, suggestionsFor } from "./Catalogue";
 import { askedLine } from "./Chats";
-import { useCopy } from "./hooks";
+import { goOnFrom, useCopy } from "./hooks";
 import { Letter, listNames } from "./Letter";
 import { useNav } from "./nav";
 import { Page } from "./Shell";
@@ -93,6 +94,12 @@ export function ReportScreen({ id, first = null }: { id: string; first?: ReportV
     };
   }, [backend, id, waiting, missing, first]);
 
+  const open = () => {
+    flushSync(() => setOpened(true));
+    window.scrollTo(0, 0);
+    goOnFrom();
+  };
+
   const ready = view?.status === "done" && !opened;
   useEffect(() => {
     if (!ready) return;
@@ -112,7 +119,7 @@ export function ReportScreen({ id, first = null }: { id: string; first?: ReportV
     );
   }
   if (view.status === "failed") return <Failed view={view} onRetried={() => setView({ ...view, status: "waiting", problem: null, doc: null, mutters: [] })} />;
-  if (!view.doc || !opened) return <Reading view={view} lost={lost} onOpen={() => { setOpened(true); window.scrollTo(0, 0); }} />;
+  if (!view.doc || !opened) return <Reading view={view} lost={lost} onOpen={open} />;
   return <Finished view={view} onChange={setView} />;
 }
 
@@ -151,10 +158,12 @@ function Reading({ view, lost, onOpen }: { view: ReportView; lost: boolean; onOp
         <Wire key={view.mutters.length ? "notes" : "none"} stops={stops} bird={writer.bird} name={writer.name} live />
       )}
       <div className="narrow">
-        <h1>{done ? "It’s finished" : readable ? `${writer.name} is writing` : `${writer.name} is reading`}</h1>
-        <p className="lead">
-          {done ? `${thousands(view.messageCount)} messages, read and written up.` : `${readFrom(view)}.`}
-        </p>
+        <div aria-live="polite">
+          <h1>{done ? "It’s finished" : readable ? `${writer.name} is writing` : `${writer.name} is reading`}</h1>
+          <p className="lead">
+            {done ? `${thousands(view.messageCount)} messages, read and written up.` : `${readFrom(view)}.`}
+          </p>
+        </div>
         {(readable || done) && (
           <p className="actions">
             <button type="button" className="btn" onClick={onOpen}>

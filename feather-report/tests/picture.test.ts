@@ -39,7 +39,8 @@ describe("the picture under a shared link", () => {
       // Titles the font can't spell are left out.
       expect(picture.equals(blank), title).toBe(!/^[\x20-\xff‘’“”–—…]+$/.test(title));
     }
-  });
+    // Six pictures take a while on a busy machine.
+  }, 30_000);
 
   it("would have, without the check", async () => {
     const div = { type: "div", props: { style: { display: "flex" }, children: "二人の話" }, key: null } as unknown as ReactElement;

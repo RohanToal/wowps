@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type Dispatch, type RefObject, type SetStateAction } from "react";
 
 /** False on the server and during the first render. */
 export function useMedia(query: string): boolean {
@@ -42,6 +42,14 @@ export function useWidth(ref: RefObject<Element | null>, before: number): number
   return width;
 }
 
+/** Hands a keyboard or a screen reader on to what just replaced the button they pressed. */
+export function goOnFrom(selector = "main h1"): void {
+  const place = document.querySelector<HTMLElement>(selector);
+  if (!place) return;
+  if (!place.hasAttribute("tabindex")) place.tabIndex = -1;
+  place.focus({ preventScroll: true });
+}
+
 /**
  * The steps of a form. Each is a place in the browser's history, so Back goes one step back and not
  * off the page. `from` is the step it was opened from.
@@ -56,6 +64,12 @@ export function useSteps<Step extends string>(first: Step): { step: Step; from: 
     window.addEventListener("popstate", moved);
     return () => window.removeEventListener("popstate", moved);
   }, [first]);
+  const last = useRef(at.step);
+  useEffect(() => {
+    if (last.current === at.step) return;
+    last.current = at.step;
+    goOnFrom();
+  }, [at.step]);
   const to = (next: Step) => {
     // Whatever else is noted there belongs to the router.
     const place = { ...window.history.state, step: next, from: at.step };

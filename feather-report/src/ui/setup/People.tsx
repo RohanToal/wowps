@@ -2,13 +2,12 @@
 
 import { useMemo, useState } from "react";
 import { CAST } from "../../engine/birds";
-import { likelySame, mergePeople, splitPerson, type Draft } from "../../engine/people";
+import { isNumber, likelySame, mergePeople, splitPerson, type Draft } from "../../engine/people";
 import { thousands } from "../../engine/stats";
 import type { ParsedChat } from "../../engine/types";
 import { Stamp } from "../bits";
 
 const FIRST = 12;
-const isNumber = (name: string) => /^\+?[\d\s().-]{6,}$/.test(name);
 
 /** Fix names, join up duplicates, and say which one is you. */
 export function People({ parsed, people, me, onChange, onDone }: {
@@ -18,7 +17,7 @@ export function People({ parsed, people, me, onChange, onDone }: {
   onChange: (people: Draft[], me: Draft | null) => void;
   onDone: () => void;
 }) {
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useState(() => me !== null && people.indexOf(me) >= FIRST);
   const [apart, setApart] = useState<string[]>([]);
   const [joining, setJoining] = useState(false);
   const pairs = useMemo(() => likelySame(people.slice(0, 60), parsed), [people, parsed]);

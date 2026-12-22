@@ -24,7 +24,9 @@ export function AskField({ ask, value = NOTHING, pickable, ideas = [], onChange 
   const [all, setAll] = useState(false);
   const options = optionsFor(ask, pickable);
   const names = options.length - (ask.choices?.length ?? 0);
-  const shown = all || names <= FIRST ? options : [...options.slice(0, FIRST), ...options.slice(names)];
+  // Coming back to a question, nobody who was picked may be hidden.
+  const hidden = options.slice(FIRST, Math.max(FIRST, names)).some((o) => value.picks.includes(o.value));
+  const shown = all || hidden || names <= FIRST ? options : [...options.slice(0, FIRST), ...options.slice(names)];
   const most = ask.most ?? 1;
 
   const tap = (option: string) =>

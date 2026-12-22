@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { drafts } from "../src/ui/hooks";
+import { drafts, goOnFrom } from "../src/ui/hooks";
 import type { Nav } from "../src/ui/nav";
 import { findClaude, type Handover } from "./claude";
 import { Everything } from "./Everything";
@@ -22,6 +22,7 @@ function App() {
         const target = document.getElementById(nav.anchor());
         if (target) target.scrollIntoView();
         else window.scrollTo(0, 0);
+        goOnFrom(target ? `#${target.id}` : undefined);
       }),
     [],
   );
