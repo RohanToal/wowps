@@ -10,11 +10,14 @@ import type { ChatKind, ParsedChat, Source } from "../../engine/types";
 import { WRITERS, type WriterId } from "../../engine/writers";
 import { useBackend, useMe, wordsFor } from "../backend";
 import { Busy, Trouble } from "../bits";
+import { nextHref } from "../Catalogue";
+import { useSteps } from "../hooks";
 import { KindStamps } from "../Landing";
+import { listNames } from "../Letter";
 import { Login } from "../Login";
 import { useNav } from "../nav";
 import { Context, PickLanguage, PickWriter, rememberLanguage, usualLanguage } from "../OrderFields";
-import { Page } from "../Shell";
+import { Page, Progress } from "../Shell";
 import { APPS } from "./guides";
 import { GetFile } from "./GetFile";
 import { People } from "./People";
@@ -23,13 +26,20 @@ const STEPS = ["kind", "app", "file", "pick", "people", "order", "email"] as con
 type Step = (typeof STEPS)[number];
 
 /** From "what is this?" to an ordered report. Nothing is sent until the last button. */
-export function Setup({ kind: given, sample: slug }: { kind?: ChatKind; sample?: string }) {
+export function Setup({ kind: given, sample: slug, into, also = [] }: {
+  kind?: ChatKind;
+  sample?: string;
+  /** A chat this one will be read together with. No report is ordered then: it goes back to the list of chats to pick from. */
+  into?: string;
+  /** Others that were already picked. */
+  also?: string[];
+}) {
   const backend = useBackend();
   const { me: visitor } = useMe();
   const { go, Link } = useNav();
 
   const first: Step = given ? "app" : "kind";
-  const [step, setStep] = useState<Step>(first);
+  const { step, to: open } = useSteps<Step>(first);
   const [kind, setKind] = useState<ChatKind>(given ?? "other");
   const [source, setSource] = useState<Source>("whatsapp");
   const [conversations, setConversations] = useState<Conversation[] | null>(null);
@@ -43,17 +53,9 @@ export function Setup({ kind: given, sample: slug }: { kind?: ChatKind; sample?:
   const [sending, setSending] = useState(false);
   const [trouble, setTrouble] = useState("");
 
-  // Every step is a place in the browser's history, so Back goes one step back and not off the page.
-  useEffect(() => {
-    const back = () => setStep((window.history.state as { step?: Step } | null)?.step ?? first);
-    window.addEventListener("popstate", back);
-    return () => window.removeEventListener("popstate", back);
-  }, [first]);
   const to = (next: Step) => {
-    window.history.pushState({ step: next }, "");
-    setStep(next);
     setTrouble("");
-    window.scrollTo(0, 0);
+    open(next);
   };
 
   const start = (chat: ParsedChat, myName = chat.me) => {
@@ -99,6 +101,7 @@ export function Setup({ kind: given, sample: slug }: { kind?: ChatKind; sample?:
       // If ordering fails after the upload, trying again doesn't upload twice.
       const chat = saved ?? (await backend.saveChat(buildChat(parsed, people, me, kind)));
       setSaved(chat);
+      if (into) return go(nextHref(into, "across", { with: [...also, chat].join(",") }));
       go(`/r/${await backend.order(chat, { writer, language, context })}`);
     } catch (e) {
       setTrouble(wordsFor(e));
@@ -108,14 +111,20 @@ export function Setup({ kind: given, sample: slug }: { kind?: ChatKind; sample?:
 
   // Coming back to a step whose data is gone, after a reload for example, starts over.
   const here: Step = (step === "people" || step === "order" || step === "email") && !parsed ? first : step === "pick" && !conversations ? first : step;
-  const progress = (STEPS.indexOf(here) + 1) / STEPS.length;
   const askEmail = visitor?.features.mail && !visitor.email;
+  const terms = (
+    <p className="small">
+      Only send a chat you’re part of.{" "}
+      {visitor && !visitor.features.ai
+        ? "No AI is connected to this copy of the site, so you’ll get a report made by counting. Names, times and text go no further than here."
+        : "Names, times and text go to this site and to Claude, the AI that does the reading."}{" "}
+      <Link href="/privacy">What happens to them</Link>
+    </p>
+  );
 
   return (
     <Page foot={false} bare className="setup narrow">
-      <div className="progress" role="progressbar" aria-label="How far you are" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100}>
-        <i style={{ width: `${progress * 100}%` }} />
-      </div>
+      <Progress at={STEPS.indexOf(here) + 1} of={STEPS.length} />
       {here !== first && !sending && (
         <button type="button" className="text-btn back" onClick={() => window.history.back()}>
           Back
@@ -184,7 +193,27 @@ export function Setup({ kind: given, sample: slug }: { kind?: ChatKind; sample?:
         />
       )}
 
-      {here === "order" && parsed && (
+      {here === "order" && parsed && into && (
+        <>
+          <h1>Ready to add it</h1>
+          <p className="lead">
+            {thousands(parsed.messages.length)} messages between {listNames(people.map((p) => p.name))}. Next you pick which chats are read together.
+          </p>
+          {trouble && <Trouble>{trouble}</Trouble>}
+          <div className="next">
+            {sending ? (
+              <Busy>Carrying {thousands(parsed.messages.length)} messages over</Busy>
+            ) : (
+              <button type="button" className="btn" onClick={() => void send()}>
+                Add this chat
+              </button>
+            )}
+            {terms}
+          </div>
+        </>
+      )}
+
+      {here === "order" && parsed && !into && (
         <>
           <h1>Last thing</h1>
           <div className="form">
@@ -201,13 +230,7 @@ export function Setup({ kind: given, sample: slug }: { kind?: ChatKind; sample?:
                 {askEmail ? "Next" : `Give it to ${WRITERS[writer].name}`}
               </button>
             )}
-            <p className="small">
-              Only send a chat you’re part of.{" "}
-              {visitor && !visitor.features.ai
-                ? "No AI is connected to this copy of the site, so you’ll get a report made by counting. Names, times and text go no further than here."
-                : "Names, times and text go to this site and to Claude, the AI that does the reading."}{" "}
-              <Link href="/privacy">What happens to them</Link>
-            </p>
+            {terms}
           </div>
         </>
       )}

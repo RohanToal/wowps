@@ -1,4 +1,6 @@
+import type { FollowUpId } from "./engine/followups";
 import type { ReportDoc, QuotedMessage } from "./engine/markup";
+import type { Order } from "./engine/prompts";
 import type { Stats } from "./engine/stats";
 import type { ChatKind, Person, Source } from "./engine/types";
 import type { WriterId } from "./engine/writers";
@@ -16,11 +18,9 @@ export interface Features {
   keepHoursUnused: number;
 }
 
-export interface Order {
-  writer: WriterId;
-  language: string;
-  question?: string;
-  context?: string;
+export interface NewOrder extends Order {
+  /** Other chats to read together with this one. */
+  with?: string[];
 }
 
 export type ReportStatus = "waiting" | "writing" | "done" | "failed";
@@ -36,10 +36,14 @@ export interface ReportSummary {
   status: ReportStatus;
   writer: WriterId;
   title: string;
-  question: string;
+  /** Which follow-up it is. Null for a first report. */
+  about: FollowUpId | null;
+  /** What was asked for, in words. Empty for a first report. */
+  asked: string;
   shared: boolean;
 }
 
+/** What a report was made from is private: people it was shared with see only what was written. */
 export interface ReportView extends ReportSummary {
   mine: boolean;
   kind: ChatKind;
@@ -49,12 +53,16 @@ export interface ReportView extends ReportSummary {
   doc: ReportDoc | null;
   mutters: Mutter[];
   people: string[];
+  /** Which of the people is the reader. */
+  me: number;
   messageCount: number;
+  /** Names of the chats, when more than one was read. */
+  chats: string[];
   /** What went wrong, in words for the reader. */
   problem: string | null;
-  /** Only for the owner. */
-  chatId: string | null;
-  /** The chat has been deleted, so no more reports can be written about it. */
+  /** The chats it was written from, the one it was ordered from first. Only for the owner. */
+  chatIds: string[];
+  /** The messages have been deleted, so no more reports can be written from them. */
   chatGone: boolean;
 }
 
@@ -73,6 +81,10 @@ export interface ChatSummary {
 export interface ChatDetail extends ChatSummary {
   /** Questions earlier reports suggested and nobody has asked yet. */
   ideas: string[];
+  /** A report about this chat alone has been finished, so there is something to follow up. */
+  reported: boolean;
+  /** What earlier writers were told that is still true. The next one hears it too. */
+  told: string[];
   people: Person[];
   me: number;
   from: number;

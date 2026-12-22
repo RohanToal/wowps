@@ -1,7 +1,7 @@
 import { assemble, type ReportDoc } from "../markup";
 import { parseWhatsApp } from "../parse/whatsapp";
 import { buildChat, listPeople } from "../people";
-import { facts, measure } from "../stats";
+import { gather } from "../material";
 import type { Chat, ChatKind } from "../types";
 import type { WriterId } from "../writers";
 import * as nora from "./nora-eli.chat";
@@ -74,7 +74,5 @@ export const findSample = (slug: string) => SAMPLES.find((s) => s.slug === slug)
 
 /** The finished report about a sample chat, exactly as the app would have put it together. */
 export function sampleDoc(sample: Sample): ReportDoc {
-  const chat = sampleChat(sample);
-  const stats = measure(chat);
-  return assemble(sample.report, { chat, stats, facts: facts(chat, stats) });
+  return assemble(sample.report, gather([sampleChat(sample)]));
 }

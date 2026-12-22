@@ -33,10 +33,11 @@ export function rememberLanguage(language: string): void {
   }
 }
 
-export function PickWriter({ value, onChange }: { value: WriterId; onChange: (writer: WriterId) => void }) {
+export function PickWriter({ value, onChange, note }: { value: WriterId; onChange: (writer: WriterId) => void; note?: string }) {
   return (
     <fieldset>
       <legend>Who should write it?</legend>
+      {note && <p className="small">{note}</p>}
       <div className="pick-writer">
         {Object.values(WRITERS).map((w) => (
           <label key={w.id}>
@@ -79,7 +80,7 @@ export function Context({ value, onChange, writer }: { value: string; onChange: 
         placeholder="How you met, who’s related to whom, what happened off the chat"
         onChange={(e) => onChange(e.target.value)}
       />
-      <small>You can leave this empty. It’s used for this report and isn’t shown in it.</small>
+      <small>You can leave this empty. Nobody else sees it, though it can shape what the report says.</small>
     </label>
   );
 }

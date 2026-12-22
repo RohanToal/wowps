@@ -45,8 +45,15 @@ const SCHEMA = [
     doc BLOB,
     mutters BLOB
   )`,
-  `CREATE INDEX IF NOT EXISTS reports_chat ON reports (chat)`,
   `CREATE INDEX IF NOT EXISTS reports_owner ON reports (owner)`,
+  // Every chat a report was written from. "chat" above is the one it was ordered from, and is in here too.
+  `CREATE TABLE IF NOT EXISTS readings (
+    report TEXT NOT NULL,
+    chat TEXT NOT NULL,
+    place INTEGER NOT NULL,
+    PRIMARY KEY (report, chat)
+  )`,
+  `CREATE INDEX IF NOT EXISTS readings_chat ON readings (chat)`,
   `CREATE TABLE IF NOT EXISTS uses (
     key TEXT NOT NULL,
     day INTEGER NOT NULL,
@@ -82,6 +89,12 @@ export function db(): Promise<Client> {
 
 export async function run(sql: string, ...args: InValue[]): Promise<number> {
   return (await (await db()).execute({ sql, args })).rowsAffected;
+}
+
+/** All of them or none of them. */
+export async function together(...statements: [sql: string, ...args: InValue[]][]): Promise<number[]> {
+  const done = await (await db()).batch(statements.map(([sql, ...args]) => ({ sql, args })), "write");
+  return done.map((r) => r.rowsAffected);
 }
 
 export async function all(sql: string, ...args: InValue[]): Promise<Row[]> {

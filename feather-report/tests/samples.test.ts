@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { countedReport } from "@/engine/count";
 import { assemble } from "@/engine/markup";
-import { findMoments } from "@/engine/moments";
-import { mutterPrompt, reportPrompt } from "@/engine/prompts";
+import { gather } from "@/engine/material";
+import { momentsIn } from "@/engine/moments";
+import { mutterPrompt, NO_PAST, reportPrompt } from "@/engine/prompts";
 import { SAMPLES, sampleChat } from "@/engine/samples";
-import { roughTokens, transcribe } from "@/engine/select";
-import { facts, measure } from "@/engine/stats";
+import { roughTokens, transcribeAll } from "@/engine/select";
 
 describe.each(SAMPLES.map((s) => [s.slug, s] as const))("%s", (_, sample) => {
   const chat = sampleChat(sample);
-  const stats = measure(chat);
-  const source = { chat, stats, facts: facts(chat, stats) };
+  const source = gather([chat]);
+  const order = { writer: "frank", language: "English" } as const;
   const marks = (raw: string) => raw.match(/^\[\[.+\]\]$/gm)!.length;
   const placed = (raw: string) =>
     assemble(raw, source).blocks.filter((b) => !["heading", "text", "list"].includes(b.type)).length;
@@ -25,13 +25,13 @@ describe.each(SAMPLES.map((s) => [s.slug, s] as const))("%s", (_, sample) => {
   });
 
   it("gets a numbers-only report that holds up too", () => {
-    const raw = countedReport(chat, stats);
+    const raw = countedReport(source, order);
     expect(raw).not.toMatch(/undefined|NaN|null/);
     expect(placed(raw)).toBe(marks(raw));
   });
 
   it("gives the writer everyone's name, the counts and the messages", () => {
-    const prompt = reportPrompt(chat, source.facts, transcribe(chat, 50_000), { writer: "frank", language: "English" });
+    const prompt = reportPrompt(source, transcribeAll(source.parts, 50_000), order, NO_PAST);
     for (const p of chat.people) expect(prompt.user).toContain(p.name);
     expect(prompt.user).toContain(`#${chat.messages.length} `);
     expect(prompt.user).toContain(source.facts[0]);
@@ -40,9 +40,9 @@ describe.each(SAMPLES.map((s) => [s.slug, s] as const))("%s", (_, sample) => {
   });
 
   it("finds moments to mutter about", () => {
-    const moments = findMoments(chat, stats);
+    const moments = momentsIn(source);
     expect(moments.length).toBeGreaterThanOrEqual(4);
-    const prompt = mutterPrompt(chat, moments, { writer: "frank", language: "English" });
+    const prompt = mutterPrompt(chat, moments, order);
     expect(prompt.user.match(/<moment /g)).toHaveLength(moments.length);
   });
 });

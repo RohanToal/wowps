@@ -56,6 +56,12 @@ export function Footer() {
   );
 }
 
+export const Progress = ({ at, of }: { at: number; of: number }) => (
+  <div className="progress" role="progressbar" aria-label="How far you are" aria-valuenow={at} aria-valuemin={0} aria-valuemax={of}>
+    <i style={{ width: `${(at / of) * 100}%` }} />
+  </div>
+);
+
 export function Page({ children, className = "", bare, foot = true }: { children: ReactNode; className?: string; bare?: boolean; foot?: boolean }) {
   return (
     <>

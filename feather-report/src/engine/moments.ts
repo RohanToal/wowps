@@ -1,3 +1,4 @@
+import type { Material } from "./material";
 import { conversationsIn, countWords, DAY, duration, type Stats } from "./stats";
 import type { Chat, Message } from "./types";
 
@@ -83,3 +84,7 @@ export function findMoments(chat: Chat, stats: Stats, most = 9): Moment[] {
   }
   return chosen.sort((a, b) => a.from - b.from);
 }
+
+/** The same for everything a report is written from: a few from each chat. */
+export const momentsIn = ({ parts }: Material, most = 9): Moment[] =>
+  parts.flatMap((p) => findMoments(p.chat, p.stats, Math.ceil(most / parts.length)).map((m) => ({ ...m, from: m.from + p.from, to: m.to + p.from })));

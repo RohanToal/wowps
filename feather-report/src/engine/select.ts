@@ -1,3 +1,4 @@
+import type { Part } from "./material";
 import { clock, conversationsIn, dayOf, longDate, shortDate, thousands } from "./stats";
 import type { Chat, Message, MessageKind } from "./types";
 
@@ -41,11 +42,11 @@ export function sayMessage(m: Pick<Message, "text" | "kind">): string {
   return [STAND_IN[m.kind], text].filter(Boolean).join(" ");
 }
 
-function line(chat: Chat, i: number, before: Message | undefined): string {
+function line(chat: Chat, i: number, before: Message | undefined, first = 0): string {
   const m = chat.messages[i];
   // The time is left out when little of it has passed. It adds up over ten thousand messages.
   const time = before && m.at - before.at < 3 * 60_000 ? "" : `${clock(m.at)} `;
-  return `#${i + 1} ${time}${chat.people[m.who].name}: ${sayMessage(m).replace(/\n+/g, " / ")}\n`;
+  return `#${first + i + 1} ${time}${chat.people[m.who].name}: ${sayMessage(m).replace(/\n+/g, " / ")}\n`;
 }
 
 const WEIGHTY =
@@ -67,8 +68,9 @@ function weigh(messages: Message[], from: number, to: number): number {
 /**
  * Fits a chat into a token budget. Short chats go in whole. For long ones: how it began,
  * everything recent, and the liveliest conversations from each month in between.
+ * `first` is where its numbering starts, for a chat that is read after others.
  */
-export function transcribe(chat: Chat, budget: number): Transcript {
+export function transcribe(chat: Chat, budget: number, first = 0): Transcript {
   const { messages } = chat;
   const pieces: { from: number; to: number; cost: number }[] = [];
   for (const [start, end] of conversationsIn(messages)) {
@@ -127,10 +129,24 @@ export function transcribe(chat: Chat, budget: number): Transcript {
     for (let k = p.from; k < p.to; k++) {
       const before = k > p.from || last === p.from - 1 ? messages[k - 1] : undefined;
       if (!before || dayOf(before.at) !== dayOf(messages[k].at)) text += `== ${longDate(messages[k].at)}\n`;
-      text += line(chat, k, before);
+      text += line(chat, k, before, first);
       shown++;
     }
     last = p.to - 1;
   });
   return { text, shown, skipped: messages.length - shown, unbrokenFrom };
+}
+
+/** Fits several chats into one budget. What the short ones leave over goes to the long ones. */
+export function transcribeAll(parts: Pick<Part, "chat" | "from">[], budget: number): Transcript[] {
+  const out: Transcript[] = [];
+  const size = ({ chat }: Pick<Part, "chat">) => chat.messages.reduce((n, m) => n + m.text.length + 20, 0);
+  let left = budget;
+  [...parts.keys()]
+    .sort((a, b) => size(parts[a]) - size(parts[b]))
+    .forEach((i, done) => {
+      out[i] = transcribe(parts[i].chat, left / (parts.length - done), parts[i].from);
+      left -= roughTokens(out[i].text);
+    });
+  return out;
 }

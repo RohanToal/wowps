@@ -49,8 +49,8 @@ export interface KindInfo {
   hint: string;
   /** What this kind of chat calls for, told to the writer. */
   brief: string;
-  /** Follow-up questions offered before a report has suggested better ones. */
-  questions: { writer: WriterId; question: string }[];
+  /** Questions to ask before a report has suggested better ones. None of them has a follow-up of its own. */
+  questions: string[];
 }
 
 export const KINDS: Record<ChatKind, KindInfo> = {
@@ -59,10 +59,10 @@ export const KINDS: Record<ChatKind, KindInfo> = {
     hint: "Partner, crush, ex, or whatever this is",
     brief: `This is a romantic chat, or one of them would like it to be. Look at who reaches out and who lets it rest, how each of them says they care, what happens after a disagreement, and whether the way they talk has changed over time. Say where it stands today. If it has ended, or was never what one of them hoped, say so with care.`,
     questions: [
-      { writer: "margot", question: "How does each of us show love, and does the other one notice?" },
-      { writer: "frank", question: "What do we keep arguing about underneath the arguments?" },
-      { writer: "margot", question: "What changed between the beginning and now?" },
-      { writer: "bruce", question: "What should I say next, and what should I stop saying?" },
+      "What do we sound like to someone who doesn’t know us?",
+      "Which of us is more afraid of losing the other?",
+      "What did the two of us get right?",
+      "Where do we stand on the big things: home, money, children?",
     ],
   },
   group: {
@@ -70,10 +70,10 @@ export const KINDS: Record<ChatKind, KindInfo> = {
     hint: "The one with the stupid name",
     brief: `This is a group of friends. Give everyone who matters in it a place: who keeps the group alive, who organises, who only reads, who the jokes are about, which two people really talk to each other. Look for the group's habits, its running jokes and the thing nobody says out loud. Spread your attention; the quiet ones are often the interesting ones.`,
     questions: [
-      { writer: "frank", question: "Who would the group fall apart without?" },
-      { writer: "frank", question: "Give out awards. One each, based on evidence." },
-      { writer: "frank", question: "Who is closest to whom, going by the messages?" },
-      { writer: "bruce", question: "Why do our plans never happen, and what would fix it?" },
+      "Who would the group fall apart without?",
+      "What is our best running joke, and where did it start?",
+      "Who has changed most since the beginning?",
+      "How does the group see me?",
     ],
   },
   friend: {
@@ -81,10 +81,10 @@ export const KINDS: Record<ChatKind, KindInfo> = {
     hint: "Best, old, new or complicated",
     brief: `This is a chat between friends. Look at what the friendship runs on, who carries it when life gets busy, what they come to each other for, and how it has shifted. Friendships are rarely told how they are doing, so tell this one.`,
     questions: [
-      { writer: "frank", question: "Is this friendship even, or does one of us carry it?" },
-      { writer: "frank", question: "What are we like when one of us is having a bad week?" },
-      { writer: "margot", question: "What have we never said to each other?" },
-      { writer: "bruce", question: "How do I bring up the thing I’ve been avoiding?" },
+      "What are we like when one of us is having a bad week?",
+      "What do we always come back to?",
+      "Would we be friends if we met today?",
+      "What does this friendship do for me?",
     ],
   },
   family: {
@@ -92,10 +92,10 @@ export const KINDS: Record<ChatKind, KindInfo> = {
     hint: "The group chat you can’t leave",
     brief: `This is a family chat. Look at the roles people were handed long ago and still play, who holds everyone together, how love gets said without the word, and which subject changes the temperature. Be affectionate and accurate. Be careful with anyone who seems to be a child: keep it light and kind.`,
     questions: [
-      { writer: "frank", question: "What role does each of us play, and who gave it to us?" },
-      { writer: "margot", question: "How does this family say I love you without saying it?" },
-      { writer: "frank", question: "Which subjects does everyone steer around?" },
-      { writer: "bruce", question: "How do I say no to them without a scene?" },
+      "Who worries about whom, and who hides it?",
+      "Who holds this family together?",
+      "How do we sound when something is wrong?",
+      "What did we inherit from each other, going by how we write?",
     ],
   },
   work: {
@@ -103,10 +103,10 @@ export const KINDS: Record<ChatKind, KindInfo> = {
     hint: "Colleagues, team, that one manager",
     brief: `This is a work chat. Look at who gets things done and who gets thanked, how decisions are really made, where work goes to die, and how people sound when they are under pressure. Keep it about how they work together. Say nothing about anyone's fitness for their job or their private life.`,
     questions: [
-      { writer: "frank", question: "Who decides things here, going by the messages?" },
-      { writer: "bruce", question: "How do I come across to these people?" },
-      { writer: "frank", question: "Where does our work get stuck?" },
-      { writer: "bruce", question: "How do I raise a problem with them this week?" },
+      "Who gets thanked, and who should be?",
+      "Which meeting could have been this chat?",
+      "What are we like a week before a deadline?",
+      "Who do I really work with?",
     ],
   },
   other: {
@@ -114,10 +114,10 @@ export const KINDS: Record<ChatKind, KindInfo> = {
     hint: "Flatmates, neighbours, the band",
     brief: `Work out from the messages what these people are to each other, say it, and take it from there.`,
     questions: [
-      { writer: "frank", question: "What are we to each other, really?" },
-      { writer: "frank", question: "Give out awards. One each, based on evidence." },
-      { writer: "margot", question: "What does each of us want from this chat?" },
-      { writer: "bruce", question: "What should I do about it?" },
+      "What are we to each other, really?",
+      "What does each of us want from this chat?",
+      "Would anyone notice if I left?",
+      "What is this chat for?",
     ],
   },
 };

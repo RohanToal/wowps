@@ -2,9 +2,10 @@ import type { InValue, Row } from "@libsql/client";
 import type { ParsedChat, Chat, ChatKind, Person, Source } from "../engine/types";
 import { addNewer } from "../engine/people";
 import { measure } from "../engine/stats";
+import { openQuestions, pastOf } from "../orders";
 import { Problem, type ChatDetail, type ChatNumbers, type ChatSummary } from "../shared";
-import { all, db, one, run } from "./db";
-import { openQuestions, summaries } from "./reports";
+import { all, one, run, together } from "./db";
+import { earlierReports, summaries } from "./reports";
 import { newId, seal, unseal } from "./seal";
 import { settings } from "./settings";
 
@@ -102,6 +103,8 @@ export async function describeChat(id: string, owner: string): Promise<ChatDetai
   if (!row) throw NOT_FOUND();
   const a = openAbout(row);
   const live = Boolean(row.body) && Number(row.expires) > Date.now();
+  const earlier = await earlierReports([id]);
+  const past = pastOf(earlier, settings().ai);
   return {
     id,
     title: a.title,
@@ -111,7 +114,9 @@ export async function describeChat(id: string, owner: string): Promise<ChatDetai
     created: Number(row.created),
     expires: live ? Number(row.expires) : null,
     reports: (await summaries(owner, id)).get(id) ?? [],
-    ideas: await openQuestions(id),
+    ideas: openQuestions(earlier),
+    reported: past.read !== null,
+    told: past.told,
     people: live ? (a.people ?? []) : [],
     me: a.me ?? 0,
     from: a.from ?? 0,
@@ -127,7 +132,7 @@ export async function chatNumbers(id: string, owner: string): Promise<ChatNumber
 export async function addMessages(id: string, owner: string, newer: ParsedChat): Promise<{ added: number }> {
   const before = await openChat(id, owner);
   const { chat, added } = addNewer(before, newer);
-  if (added === 0) throw new Problem("nothing-new", "There is nothing in that file newer than what Frank has already read.");
+  if (added === 0) throw new Problem("nothing-new", "There is nothing in that file newer than what is already here.");
   await run(
     "UPDATE chats SET about = ?, body = ? WHERE id = ? AND owner = ?",
     seal(`chat:${id}:about`, about(chat)),
@@ -138,25 +143,30 @@ export async function addMessages(id: string, owner: string, newer: ParsedChat):
   return { added };
 }
 
+/** Takes every report that was written from it along, also the ones that read other chats as well. */
 export async function deleteChat(id: string, owner: string): Promise<void> {
-  await (await db()).batch(
-    [
-      { sql: "DELETE FROM reports WHERE chat = ? AND owner = ?", args: [id, owner] },
-      { sql: "DELETE FROM chats WHERE id = ? AND owner = ?", args: [id, owner] },
-    ],
-    "write",
+  const reports = await all("SELECT id FROM reports WHERE owner = ? AND id IN (SELECT report FROM readings WHERE chat = ?)", owner, id);
+  await together(
+    ...reports.flatMap((r): [string, InValue][] => [
+      ["DELETE FROM readings WHERE report = ?", r.id],
+      ["DELETE FROM reports WHERE id = ?", r.id],
+    ]),
+    ["DELETE FROM chats WHERE id = ? AND owner = ?", id, owner],
   );
 }
 
 /** Deletes what has run out. Nothing past its date is ever shown, even before this has run. */
 export async function tidy(now = Date.now()): Promise<{ emptied: number; removed: number }> {
   const removed = await run(
-    "DELETE FROM chats WHERE expires < ? AND NOT EXISTS (SELECT 1 FROM reports WHERE reports.chat = chats.id)",
+    "DELETE FROM chats WHERE expires < ? AND NOT EXISTS (SELECT 1 FROM readings WHERE readings.chat = chats.id)",
     now,
   );
   const over = await all(
     `SELECT id, about FROM chats WHERE expires < ? AND body IS NOT NULL
-     AND NOT EXISTS (SELECT 1 FROM reports WHERE reports.chat = chats.id AND status IN ('waiting', 'writing') AND beat > ?)`,
+     AND NOT EXISTS (
+       SELECT 1 FROM readings JOIN reports ON reports.id = readings.report
+       WHERE readings.chat = chats.id AND reports.status IN ('waiting', 'writing') AND reports.beat > ?
+     )`,
     now,
     now - DAY,
   );

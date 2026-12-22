@@ -25,6 +25,10 @@ const GROUND: Record<BirdName, string> = {
   ostrich: "#a9d5ea",
   penguin: "#f3b3c0",
   rooster: "#b9c6ee",
+  flamingo: "#a9d5c4",
+  swallow: "#f7d08a",
+  pelican: "#a9d5ea",
+  stork: "#cfe0b0",
 };
 
 /** A postage stamp with a bird on it. */

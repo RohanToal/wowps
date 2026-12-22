@@ -2,13 +2,16 @@
 
 import { useEffect, useState } from "react";
 import { BRAND } from "../brand";
+import { FOLLOW_UP_IDS } from "../engine/followups";
 import { asText, curly } from "../engine/markup";
 import { clock, thousands } from "../engine/stats";
 import { WRITERS, type WriterId } from "../engine/writers";
-import { Problem, type ReportView } from "../shared";
+import { Problem, type ChatDetail, type ReportView } from "../shared";
 import { useBackend, useLinkTo, wordsFor } from "./backend";
 import { Bird } from "./Bird";
 import { Busy, Hand, Postmark, Stamp, Trouble } from "./bits";
+import { FollowUpRows, nextHref, QuestionLinks, questionsFor, suggestionsFor } from "./Catalogue";
+import { askedLine } from "./Chats";
 import { useCopy } from "./hooks";
 import { Letter, listNames } from "./Letter";
 import { useNav } from "./nav";
@@ -26,6 +29,10 @@ const LOOK_EVERY = 1300;
 
 /** Only so much fits on the wire. */
 const short = (text: string, most: number) => (text.length > most ? `${text.slice(0, most).trimEnd()}…` : text);
+
+/** "9,120 messages between Nora and Eli", or "in" the names of the chats when there are several. */
+const readFrom = ({ messageCount, people, chats }: ReportView) =>
+  `${thousands(messageCount)} messages ${chats.length ? `in ${listNames(chats)}` : `between ${listNames(people)}`}`;
 
 export function NothingHere() {
   const { Link } = useNav();
@@ -121,7 +128,7 @@ function Reading({ view, lost, onOpen }: { view: ReportView; lost: boolean; onOp
           note: curly(m.note),
           said: messages.map((s) => ({
             who: names[s.who] ?? "",
-            mine: s.who === view.doc?.me,
+            mine: s.who === view.me,
             text: short(s.text, messages.length > 1 ? 76 : 150),
             kind: s.kind,
             time: clock(s.at),
@@ -136,7 +143,7 @@ function Reading({ view, lost, onOpen }: { view: ReportView; lost: boolean; onOp
         <div className="envelope">
           <Stamp bird={writer.bird} size={88} />
           <Postmark top={BRAND.name} middle="Frank" bottom={writer.name === "Frank" ? "read it" : "& Co."} />
-          <Hand>For {view.doc?.people[view.doc.me]?.name ?? "you"}</Hand>
+          <Hand>For {names[view.me] ?? "you"}</Hand>
         </div>
       ) : (
         // A new key when the first remark arrives, so the walk starts from it.
@@ -145,7 +152,7 @@ function Reading({ view, lost, onOpen }: { view: ReportView; lost: boolean; onOp
       <div className="narrow">
         <h1>{done ? "It’s finished" : readable ? `${writer.name} is writing` : `${writer.name} is reading`}</h1>
         <p className="lead">
-          {done ? `${thousands(view.messageCount)} messages, read and written up.` : `${thousands(view.messageCount)} messages between ${listNames(names)}.`}
+          {done ? `${thousands(view.messageCount)} messages, read and written up.` : `${readFrom(view)}.`}
         </p>
         {(readable || done) && (
           <p className="actions">
@@ -187,7 +194,7 @@ function Failed({ view, onRetried }: { view: ReportView; onRetried: () => void }
               Try again
             </button>
           )}
-          <Link href={`/chats/${view.chatId}`} className="btn quiet">
+          <Link href={`/chats/${view.chatIds[0]}`} className="btn quiet">
             Back to the chat
           </Link>
         </p>
@@ -204,15 +211,15 @@ function Finished({ view, onChange }: { view: ReportView; onChange: (view: Repor
   return (
     <Page className="report-page">
       <div className="narrow">
-        {view.mine && view.question && <p className="asked">You asked: “{view.question}”</p>}
+        {view.mine && view.asked && <p className="asked">{view.about === "question" ? `You asked: ${askedLine(view)}` : askedLine(view)}</p>}
         <Letter
           doc={doc}
           writer={view.writer}
           date={view.created}
           byline={
             view.counted
-              ? `Counted, not read: ${thousands(view.messageCount)} messages between ${listNames(view.people)}`
-              : `${writer.name}, on ${thousands(view.messageCount)} messages between ${listNames(view.people)}`
+              ? `Counted, not read: ${readFrom(view)}`
+              : `${writer.name}, on ${readFrom(view)}`
           }
         >
           {writing && (
@@ -243,35 +250,37 @@ function Finished({ view, onChange }: { view: ReportView; onChange: (view: Repor
 function After({ view, onChange }: { view: ReportView; onChange: (view: ReportView) => void }) {
   const backend = useBackend();
   const { Link, go } = useNav();
-  const next = view.doc?.next ?? [];
-  const ask = (question?: string) => `/chats/${view.chatId}${question ? `?ask=${encodeURIComponent(question)}&writer=${view.writer}` : ""}#ask`;
+  const [home, ...others] = view.chatIds;
+  const [chat, setChat] = useState<ChatDetail | null>(null);
+  useEffect(() => {
+    // Only to know what they haven't had yet. Without it there is still the link to all of them.
+    if (!view.chatGone) void backend.getChat(home).then(setChat, () => {});
+  }, [backend, home, view.chatGone]);
+  // What this report left open comes first. Questions from across several chats are asked of the same ones.
+  const questions = [...new Set([...(view.doc?.next ?? []), ...(chat && !others.length ? questionsFor(chat) : [])])].slice(0, 3);
+  const ask = (question: string) =>
+    others.length
+      ? nextHref(home, "across", { ask: question, with: others.join(","), writer: view.writer })
+      : nextHref(home, "question", { ask: question, writer: view.writer });
   return (
     <>
       <Share view={view} onChange={onChange} />
       <section className="after">
-        <h2>Ask for another</h2>
+        <h2>What next?</h2>
         {view.chatGone ? (
           <p>
-            The messages have been deleted, as promised, so this chat can’t be read again. <Link href="/setup">Upload it again</Link> to ask for more.
+            {others.length ? "Some of the messages have" : "The messages have"} been deleted, as promised, so {others.length ? "these chats" : "this chat"} can’t be read again.{" "}
+            <Link href="/setup">Upload {others.length ? "them" : "it"} again</Link> to ask for more.
           </p>
         ) : (
           <>
-            {next.length > 0 && (
-              <ul className="questions">
-                {next.map((q) => (
-                  <li key={q}>
-                    <Link href={ask(q)}>
-                      <Hand>{q}</Hand>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
+            {questions.length > 0 && <QuestionLinks questions={questions} href={ask} />}
+            {chat && <FollowUpRows chat={chat} ids={suggestionsFor(chat)} />}
             <p className="actions">
-              <Link href={ask()} className="btn">
-                Ask something else
+              <Link href={`/chats/${home}#next`} className="btn">
+                Choose from all {FOLLOW_UP_IDS.length}
               </Link>
-              <Link href={`/chats/${view.chatId}/numbers`} className="btn quiet">
+              <Link href={`/chats/${home}/numbers`} className="btn quiet">
                 See all the numbers
               </Link>
             </p>
@@ -284,7 +293,7 @@ function After({ view, onChange }: { view: ReportView; onChange: (view: ReportVi
           yes="Delete the report"
           onYes={async () => {
             await backend.deleteReport(view.id);
-            go(`/chats/${view.chatId}`, "replace");
+            go(`/chats/${view.chatIds[0]}`, "replace");
           }}
         >
           Delete this report
@@ -317,7 +326,9 @@ function Share({ view, onChange }: { view: ReportView; onChange: (view: ReportVi
       <h2>{view.shared ? "Anyone with the link can read this" : "Only you can read this"}</h2>
       {backend.linkTo && !view.shared && (
         <p>
-          It quotes {others === 1 ? "someone else’s words" : "other people’s words"} as well as yours. Think about whether they’d mind before you pass it on.
+          {view.chats.length
+            ? `It quotes people from ${view.chats.length} different chats. Think about whether they’d mind, and whether they should read about each other, before you pass it on.`
+            : `It quotes ${others === 1 ? "someone else’s words" : "other people’s words"} as well as yours. Think about whether they’d mind before you pass it on.`}
         </p>
       )}
       {view.shared && link && (

@@ -357,6 +357,67 @@ const FLOCK: Record<BirdName, ReactNode> = {
       <path d="M108 16 l5 -7 M112 24 l8 -3 M113 34 l7 1" stroke={INK} strokeWidth="2.4" strokeLinecap="round" />
     </>
   ),
+  flamingo: (
+    <>
+      <path d="M52 80 V111 M46 112 L52 111 L60 112 M60 80 L74 90 L56 95" stroke="#e8697f" strokeWidth="3.4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M66 68 C84 66 92 54 82 42 C73 32 64 26 70 15" stroke="#f58ea0" strokeWidth="9.5" fill="none" strokeLinecap="round" />
+      <path d="M8 60 C16 46 36 42 52 46 C68 50 76 60 72 72 C66 84 48 86 34 82 C20 78 10 70 8 60 Z" fill="#f58ea0" />
+      <path d="M8 60 C14 50 24 46 34 46 C32 60 26 70 18 74 C12 70 9 66 8 60 Z" fill="#33363f" />
+      <path d="M16 62 C26 50 48 50 62 58 C60 74 42 80 28 76 C20 73 15 68 16 62 Z" fill="#e8697f" />
+      <path d="M28 68 q6 -6 12 0 q6 -6 12 0 M36 60 q6 -6 12 0" stroke="#c94760" strokeWidth="2.6" fill="none" strokeLinecap="round" />
+      <path d="M64 16 C64 7 74 3 82 7 C89 10 90 18 85 22 C78 27 64 25 64 16 Z" fill="#f58ea0" />
+      <path d="M85 9 C96 9 103 16 101 24 L92 24 C91 21 88 20 84 21 Z" fill="#fff" />
+      <path d="M101.4 20 C103 28 98 35 90 36 C91 31 92 27 92 23 Z" fill="#33363f" />
+      <Eye x={77} y={13.5} r={4.4} iris="#f7dd6a" lid="#f07a8f" shut={0.3} look={0.25} />
+      <path d="M22 112 h16 M70 112 h22 M30 116 h50" stroke="#5fa9cf" strokeWidth="3" strokeLinecap="round" />
+    </>
+  ),
+  pelican: (
+    <>
+      <Legs at={[46, 60]} y={92} to={107} color="#f0812b" width={3.6} />
+      <path d="M6 74 C12 64 22 64 30 66 C42 54 60 54 68 60 C74 54 70 44 66 36 C62 22 70 10 84 10 C94 11 98 20 95 28 C92 36 88 42 88 52 C90 76 76 94 50 95 C26 95 8 88 6 74 Z" fill="#fff" />
+      <path d="M12 76 C26 62 50 62 64 72 C60 88 38 92 22 86 C15 83 11 80 12 76 Z" fill="#d5dae3" />
+      <path d="M12 76 C18 70 24 67 32 66 C34 75 32 83 28 88 C18 86 11 81 12 76 Z" fill="#33363f" />
+      <path d="M70 12 C64 8 57 8 51 11 M68 17 C62 14 55 15 50 19" stroke="#fff" strokeWidth="3.6" fill="none" strokeLinecap="round" />
+      <path d="M91 15 C103 16 113 22 119 31 L91 32 Z" fill="#f0812b" />
+      <path d="M99 5 L117 12 L109 38 L92 30 Z" fill="#fffaf0" stroke="#c79a55" strokeWidth="1.8" strokeLinejoin="round" />
+      <path d="M99 5 L104.5 19 L117 12" stroke="#c79a55" strokeWidth="1.8" fill="none" strokeLinejoin="round" />
+      <circle cx="104.5" cy="18.5" r="2.8" fill="#d9281e" />
+      <path d="M88 29 C98 33 110 34 119 31 C119 53 100 64 90 52 C86 45 86 36 88 29 Z" fill="#f3b81f" />
+      <path d="M96 48 C102 53 109 50 112 44" stroke="#d18f10" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+      <Eye x={83} y={20} r={4.6} iris="#8fc3ea" lid="#e7eaf0" shut={0.3} look={0.3} />
+    </>
+  ),
+  swallow: (
+    <>
+      <path d="M44 74 C32 82 16 92 2 108 C18 102 32 94 48 82 Z M40 68 C26 70 12 74 0 84 C16 82 30 80 46 78 Z" fill="#1f3f7a" />
+      <path d="M52 62 C44 44 26 24 4 12 C8 34 24 58 48 74 Z" fill="#234a90" />
+      <path d="M50 64 C42 50 28 36 12 26 M50 70 C40 60 28 50 18 40" stroke="#4a74bd" strokeWidth="2.6" fill="none" strokeLinecap="round" />
+      <path d="M38 78 C48 62 66 50 80 42 C92 36 104 40 106 50 C108 62 96 74 80 80 C64 86 48 86 38 78 Z" fill="#f7ead9" />
+      <path d="M38 78 C46 62 64 50 78 42 C90 35 104 38 106 49 C98 47 88 52 78 60 C66 69 52 76 38 78 Z" fill="#234a90" />
+      <path d="M106 50 C107.5 58 103 65 96 71 C89 69 87 61 91 54 C96 49 101 48 106 50 Z" fill="#b5422b" />
+      <path d="M104 44 L116 47 L105.5 52 Z" fill="#33363f" />
+      <path d="M66 68 C70 84 82 100 104 112 C106 94 98 76 82 62 Z" fill="#1f3f7a" />
+      <path d="M74 74 C80 86 88 96 98 104 M81 72 C88 80 94 88 99 96" stroke="#4a74bd" strokeWidth="2.6" fill="none" strokeLinecap="round" />
+      <Eye x={95} y={46.5} r={4} iris="#fff" lid="#234a90" shut={0.12} look={0.3} />
+      <path d="M22 100 q-6 8 -14 10 M34 104 q-4 6 -10 8" stroke={INK} strokeWidth="2.2" fill="none" strokeLinecap="round" />
+    </>
+  ),
+  stork: (
+    <>
+      <path d="M44 76 V111 M54 76 V111 M38 112 L44 111 L50 112 M50 112 L54 111 L62 112" stroke="#e2574a" strokeWidth="3.4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M4 66 C14 52 34 46 50 50 C60 52 64 46 62 36 C60 22 66 8 80 8 C90 9 94 16 91 23 C87 30 78 32 77 42 C77 58 72 74 54 79 C34 83 12 78 4 66 Z" fill="#fff" />
+      <path d="M4 66 C14 54 34 52 54 58 C56 70 44 78 30 78 C18 77 8 73 4 66 Z" fill="#33363f" />
+      <path d="M14 66 C24 60 38 60 48 64 M20 72 C28 70 36 70 44 71" stroke="#6b7180" strokeWidth="2.6" fill="none" strokeLinecap="round" />
+      <path d="M89 14 L118 24 L88 24 Z" fill="#e2574a" />
+      <path d="M101 23 C101 30 99 34 96 38 M101 23 C103 30 106 34 110 37" stroke="#8c6f66" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+      <path d="M86 38 h30 v22 h-30 Z" fill="#fde9c8" />
+      <path d="M86 38 l15 12 l15 -12" stroke="#c79a55" strokeWidth="2.2" fill="none" strokeLinejoin="round" />
+      <path d="M83 42 v22 h30" stroke="#e3bf80" strokeWidth="4" fill="none" strokeLinejoin="round" />
+      <circle cx="101" cy="51" r="4" fill="#d9281e" />
+      <Eye x={80} y={16.5} r={4.2} iris="#fff" lid="#e7eaf0" shut={0.38} look={0.3} />
+    </>
+  ),
 };
 
 /** A drawing of one bird, facing right. Decorative unless it is given a label. */

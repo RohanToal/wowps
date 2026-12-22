@@ -1,6 +1,7 @@
 import { isSpecies, type Species } from "./birds";
+import type { Material, Part } from "./material";
 import type { Stats } from "./stats";
-import type { Chat, MessageKind } from "./types";
+import type { MessageKind } from "./types";
 
 /**
  * Reports are written as plain text with a few marks in it, because that streams well and a
@@ -15,6 +16,8 @@ export interface ReportDoc {
   next: string[];
   people: { id: number; name: string; bird?: Species }[];
   me: number;
+  /** Names of the chats, when the report was written from more than one. */
+  chats?: string[];
 }
 
 export interface QuotedMessage {
@@ -28,9 +31,12 @@ export type Block =
   | { type: "heading"; text: string }
   | { type: "text"; text: string }
   | { type: "list"; items: string[] }
-  | { type: "exhibit"; messages: QuotedMessage[]; caption: string }
+  | { type: "exhibit"; messages: QuotedMessage[]; caption: string; chat?: number }
   | { type: "stat"; value: string; label: string }
-  | { type: "card"; who: number; bird: Species; title: string; text: string }
+  /** About a person, or about the reader in one of several chats. */
+  | { type: "card"; who?: number; chat?: number; bird: Species; title: string; text: string }
+  /** Something the reader could send. Nobody has sent it. */
+  | { type: "draft"; text: string }
   | { type: "verdict"; text: string }
   | { type: "chart"; chart: Chart };
 
@@ -39,14 +45,25 @@ export type Chart =
   | { kind: "starters"; rows: { who: number; value: number; thirds: number[] | null }[]; total: number }
   | { kind: "timeline"; unit: "week" | "month"; buckets: { start: number; count: number }[] }
   | { kind: "clock"; hours: number[] }
-  | { kind: "replies"; rows: { who: number; usual: number; thirds: (number | null)[] | null }[] };
+  | { kind: "replies"; rows: { who: number; usual: number; thirds: (number | null)[] | null }[] }
+  | { kind: "chats"; measure: Comparison; rows: { name: string; value: number; people: number }[] };
 
-export const CHARTS: Record<Chart["kind"], string> = {
+/** Ways to set the reader's chats side by side. */
+export type Comparison = "sizes" | "share" | "first" | "waits";
+
+export const CHARTS: Record<Exclude<Chart["kind"], "chats">, string> = {
   balance: "how the messages split between people",
   starters: "who starts the conversations, at the beginning, in the middle and lately",
   timeline: "messages over the whole chat",
   clock: "what time of day people write",
   replies: "how long each person takes to answer when the other one starts (only for chats between two people)",
+};
+
+export const COMPARISONS: Record<Comparison, string> = {
+  sizes: "how many messages each chat has",
+  share: "how much of each chat the reader wrote",
+  first: "how often the reader starts the conversation in each chat",
+  waits: "how long the reader takes to answer in each chat (only for chats between two people)",
 };
 
 const MOST_QUOTED = 12;
@@ -97,6 +114,23 @@ export function chartFrom(kind: string, stats: Stats): Chart | null {
   }
 }
 
+const isComparison = (kind: string): kind is Comparison => Object.hasOwn(COMPARISONS, kind);
+
+function comparison(kind: string, parts: Part[]): Chart | null {
+  if (!isComparison(kind)) return null;
+  const rows = parts.flatMap(({ name, chat, stats }) => {
+    const me = stats.people[chat.me];
+    const value = {
+      sizes: stats.total,
+      share: me.share,
+      first: stats.conversations >= 5 ? me.started / stats.conversations : null,
+      waits: me.replyMinutes,
+    }[kind];
+    return value === null ? [] : [{ name, value, people: chat.people.length }];
+  });
+  return rows.length >= 2 ? { kind: "chats", measure: kind, rows } : null;
+}
+
 /** "1042-1049, 1051" to message positions. */
 function quotedIds(spec: string, total: number): number[] {
   const ids: number[] = [];
@@ -114,13 +148,8 @@ function quotedIds(spec: string, total: number): number[] {
 const numbersIn = (text: string) =>
   (text.match(/\d+(?:[.,\u00a0\u202f' ]\d+)*/g) ?? []).map((n) => n.replace(/\D/g, ""));
 
-export interface Source {
-  chat: Chat;
-  stats: Stats;
-  facts: string[];
-}
-
-export function assemble(raw: string, { chat, stats, facts }: Source, finished = true): ReportDoc {
+export function assemble(raw: string, { chat, parts, facts }: Material, finished = true): ReportDoc {
+  const several = parts.length > 1;
   const doc: ReportDoc = {
     title: "",
     dek: "",
@@ -128,6 +157,7 @@ export function assemble(raw: string, { chat, stats, facts }: Source, finished =
     next: [],
     people: chat.people.map(({ id, name }) => ({ id, name })),
     me: chat.me,
+    ...(several && { chats: parts.map((p) => p.name) }),
   };
   const known = new Set(numbersIn(facts.join("\n")));
   const nameOf = new Map(chat.people.map((p) => [p.name.toLowerCase(), p.id]));
@@ -189,36 +219,46 @@ export function assemble(raw: string, { chat, stats, facts }: Source, finished =
   flush();
   return doc;
 
-  function readMark(parts: string[]): Block | null {
-    const [kind, a = "", b = "", c = "", ...rest] = parts;
+  function readMark(fields: string[]): Block | null {
+    const [kind, a = "", b = "", c = "", ...rest] = fields;
     switch (kind.toLowerCase()) {
       case "stat":
         return a && b && numbersIn(a).length > 0 && numbersIn(a).every((n) => known.has(n))
           ? { type: "stat", value: a, label: curly(b) }
           : null;
       case "chart": {
-        const chart = chartFrom(a.toLowerCase(), stats);
+        const chart = several ? comparison(a.toLowerCase(), parts) : chartFrom(a.toLowerCase(), parts[0].stats);
         return chart && { type: "chart", chart };
       }
       case "card": {
-        const who = nameOf.get(a.toLowerCase());
         const bird = b.toLowerCase();
-        if (who === undefined || !isSpecies(bird) || !c) return null;
+        if (!isSpecies(bird) || !c) return null;
+        const about = { bird, title: curly(c), text: curly(rest.join(" ")) };
+        const place = several ? parts.findIndex((p) => p.name.toLowerCase() === a.toLowerCase()) : -1;
+        if (place >= 0) return { type: "card", chat: place, ...about };
+        const who = nameOf.get(a.toLowerCase());
+        if (who === undefined) return null;
         doc.people[who].bird ??= bird;
-        return { type: "card", who, bird, title: curly(c), text: curly(rest.join(" ")) };
+        return { type: "card", who, ...about };
       }
+      case "draft":
+        return a ? { type: "draft", text: [a, b, c, ...rest].filter(Boolean).join(" | ") } : null;
       case "verdict":
         return a ? { type: "verdict", text: curly([a, b, c, ...rest].filter(Boolean).join(" ")) } : null;
       default: {
-        const ids = quotedIds(kind, chat.messages.length);
+        let ids = quotedIds(kind, chat.messages.length);
         if (!ids.length) return null;
+        const place = parts.findLastIndex((p) => ids[0] >= p.from);
+        // Message numbers run on from one chat to the next. A quotation doesn't.
+        if (several) ids = ids.filter((id) => id < (parts[place + 1]?.from ?? Infinity));
         return {
           type: "exhibit",
+          ...(several && { chat: place }),
           messages: ids.map((i) => {
             const { who, at, text, kind: type } = chat.messages[i];
             return { who, at, text: text.length > 900 ? `${text.slice(0, 900)}…` : text, kind: type };
           }),
-          caption: curly(parts.slice(1).join(" ")),
+          caption: curly(fields.slice(1).join(" ")),
         };
       }
     }
@@ -233,12 +273,14 @@ export function asText(doc: ReportDoc, footer: string): string {
     if (b.type === "heading") out.push("", b.text.toUpperCase(), "");
     if (b.type === "text" || b.type === "verdict") out.push(b.text.replace(/\*/g, ""), "");
     if (b.type === "list") out.push(...b.items.map((i) => `• ${i}`), "");
+    if (b.type === "draft") out.push(`  Not sent yet: ${b.text}`, "");
     if (b.type === "exhibit") {
+      if (b.chat !== undefined) out.push(`  From ${doc.chats?.[b.chat]}`);
       out.push(...b.messages.map((m) => `  ${name(m.who)}: ${m.text || `(${m.kind})`}`));
       out.push(b.caption && `  (${b.caption})`, "");
     }
     if (b.type === "stat") out.push(`${b.value}: ${b.label}`, "");
-    if (b.type === "card") out.push(`${name(b.who)}, ${b.title}. ${b.text}`, "");
+    if (b.type === "card") out.push(`${b.chat === undefined ? name(b.who!) : doc.chats?.[b.chat]}, ${b.title}. ${b.text}`, "");
   }
   return `${out.join("\n").replace(/\n{3,}/g, "\n\n").trim()}\n\n${footer}`;
 }

@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Chat, ParsedChat } from "../engine/types";
-import type { ChatDetail, ChatNumbers, ChatSummary, Me, Order, ReportView } from "../shared";
+import type { ChatDetail, ChatNumbers, ChatSummary, Me, NewOrder, ReportView } from "../shared";
 import { Problem } from "../shared";
 
 /** Everything the screens ask for. The real one talks to the server, the preview's keeps it all in the browser. */
@@ -15,7 +15,7 @@ export interface Backend {
   /** Resolves to how many messages were new. */
   addMessages(id: string, newer: ParsedChat, since: number): Promise<number>;
   deleteChat(id: string): Promise<void>;
-  order(chat: string, order: Order): Promise<string>;
+  order(chat: string, order: NewOrder): Promise<string>;
   getReport(id: string): Promise<ReportView>;
   retry(id: string): Promise<void>;
   share(id: string, shared: boolean): Promise<void>;

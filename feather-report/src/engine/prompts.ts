@@ -1,9 +1,11 @@
 import { SPECIES } from "./birds";
-import { CHARTS } from "./markup";
+import { askedFor, FOLLOW_UPS, LENGTH, sayAnswer, sceneOf, type Answer, type FollowUpId } from "./followups";
+import { CHARTS, COMPARISONS } from "./markup";
+import { APP_NAMES, type Material, type Part } from "./material";
 import type { Moment } from "./moments";
 import { sayMessage, type Transcript } from "./select";
 import { shortDate, thousands } from "./stats";
-import type { Chat, Source } from "./types";
+import type { Chat } from "./types";
 import { KINDS, WRITERS, type WriterId } from "./writers";
 
 export interface Prompt {
@@ -15,32 +17,38 @@ export interface Order {
   writer: WriterId;
   /** Any language, as its speaker would write it: "English", "Español", "한국어". */
   language: string;
-  /** What the reader wants to know. Empty for a first report. */
-  question?: string;
-  /** Anything the reader thinks the writer should know. */
+  /** Which follow-up this is. A first report isn't one. */
+  about?: FollowUpId;
+  /** Answers to the questions that follow-up asks. */
+  answers?: Answer[];
+  /** Anything else the reader thinks the writer should know. */
   context?: string;
 }
 
-export const APP_NAMES: Record<Source, string> = {
-  whatsapp: "WhatsApp",
-  imessage: "iMessage",
-  instagram: "Instagram",
-  messenger: "Messenger",
-  telegram: "Telegram",
-  line: "LINE",
-  kakaotalk: "KakaoTalk",
-};
+/** What happened with a chat before this report. */
+export interface Past {
+  reports: { title: string; asked: string; text: string }[];
+  /** Things the reader told earlier writers that are still true. */
+  told: string[];
+  /** How many messages there were when the last report was ordered. */
+  read: number | null;
+}
+
+export const NO_PAST: Past = { reports: [], told: [], read: null };
 
 const list = (entries: Record<string, string>) =>
   Object.entries(entries)
     .map(([key, meaning]) => `${key} (${meaning})`)
     .join(", ");
 
-const CRAFT = `# The job
+const ONE_CHAT = `Someone has given you a chat they are in. Read it, then write down what you honestly think of everyone in it and of what is going on between them. The reader knows these people far better than you do, so anything general is worthless to them. They should recognise their own chat in every paragraph, and finish having learned something they had half noticed and never said.`;
+const SEVERAL_CHATS = `Someone has given you several of their own chats. Read them all, then write down what you honestly think of the one person who is in every one of them: the reader. They have never seen these chats side by side, and you have. They should recognise themselves in every paragraph, and finish having learned something they had half noticed and never said.`;
 
-Someone has given you a chat they are in. Read it, then write down what you honestly think of everyone in it and of what is going on between them. The reader knows these people far better than you do, so anything general is worthless to them. They should recognise their own chat in every paragraph, and finish having learned something they had half noticed and never said.
+const craft = (several: boolean) => `# The job
 
-- Look for patterns that run through the whole chat, then prove each one with the moment that shows it best.
+${several ? SEVERAL_CHATS : ONE_CHAT}
+
+- Look for patterns that run through ${several ? "all of the chats" : "the whole chat"}, then prove each one with the moment that shows it best.
 - Prefer the small revealing message to the big dramatic one. They remember the dramatic one.
 - Notice what changes over time, what gets asked and never answered, and what nobody brings up again.
 - Be as honest about the reader as about anyone else. They have a part in this. Tell them what it is.
@@ -74,78 +82,99 @@ Then the sections. Each opens with a heading that says what you found:
 Between short paragraphs, place these where they help:
 
 [[1042-1047 | what you have to say about it]]
-Shows the real messages with those numbers, as they were sent. Two to eight in a row works best. The caption is optional and short. Use six to ten of these. Don't repeat their contents in your own text.
+Shows the real messages with those numbers, as they were sent. Two to eight in a row works best. The caption is optional and short. Use six to ten of these. Don't repeat their contents in your own text.${several ? " The numbers run on from one chat to the next, and the chat's name is printed above each quotation for you." : ""}
 
-[[stat | 3 h 12 min | how long Eli usually takes to answer]]
+[[stat | 3 h 12 min | how long ${several ? "you usually take to answer your sister" : "Eli usually takes to answer"}]]
 One figure from the counts, printed large. Two at most.
 
-[[chart | balance]]
-Draws a chart. Two at most, and only when it shows what you are arguing. Choices: ${list(CHARTS)}.
+[[chart | ${several ? "share" : "balance"}]]
+Draws a chart. Two at most, and only when it shows what you are arguing. Choices: ${list(several ? COMPARISONS : CHARTS)}.
 
-[[card | Eli | ostrich | Back above ground | One sentence on why.]]
-Gives someone a bird and a title. One for each person who matters, all in one section near the end. Write names exactly as in the list of people. Birds: ${list(SPECIES)}.
+${
+  several
+    ? `[[card | Quizteama Aguilera | hen | Mother of five adults | One sentence on why.]]
+Gives the reader a bird and a title in one of the chats, for who they are there. One for each chat, all in one section near the end. Write the chat's name exactly as it is given.`
+    : `[[card | Eli | ostrich | Back above ground | One sentence on why.]]
+Gives someone a bird and a title. One for each person who matters, all in one section near the end. Write names exactly as in the list of people.`
+} Birds: ${list(SPECIES)}.
+
+[[draft | the words the reader could send]]
+Prints a message that hasn't been sent, ready to copy. Only for when you suggest what to say. Write it the way the reader writes.
 
 [[verdict | Two to four sentences.]]
 Your last word. Once, at the end.
 
-After the verdict, three questions about this chat that deserve a report of their own, worded as the reader would ask them:
+After the verdict, three questions about ${several ? "these chats" : "this chat"} that deserve a report of their own, worded as the reader would ask them:
 NEXT: What did the spring do to us?
 
 *Asterisks* put stress on a word or two. Use no other formatting: no lists, tables, links or emoji of your own.`;
 
-export function reportPrompt(
-  chat: Chat,
-  facts: string[],
-  transcript: Transcript,
-  order: Order,
-  earlier: { title: string; question: string; text: string }[] = [],
-): Prompt {
-  const writer = WRITERS[order.writer];
-  const reader = chat.people[chat.me].name;
-  const people = chat.people
-    .map((p) => (p.id === chat.me ? `${p.name} (the reader: this is who you are writing to)` : p.name))
-    .join("\n");
+const quoted = (text: string) => text.replace(/"/g, "'");
 
-  const parts = [
-    `<chat app="${APP_NAMES[chat.source]}" name="${chat.title.replace(/"/g, "'")}">`,
+function showChat({ chat, name, facts }: Part, transcript: Transcript, number: number | null): string {
+  const people = chat.people.map((p) => (p.id === chat.me ? `${p.name} (the reader: this is who you are writing to)` : p.name)).join("\n");
+  const kind = number === null ? "" : ` number="${number}" kind="${KINDS[chat.kind].label}"`;
+  return [
+    `<chat${kind} app="${APP_NAMES[chat.source]}" name="${quoted(name)}">`,
     `<people>\n${people}\n</people>`,
     `<counts>\n${facts.join("\n")}\n</counts>`,
     `<messages>\n${transcript.text}</messages>`,
     `</chat>`,
-  ];
-  for (const e of earlier) {
-    parts.push(`<earlier_report title="${e.title}"${e.question ? ` question="${e.question.replace(/"/g, "'")}"` : ""}>\n${e.text}\n</earlier_report>`);
-  }
-  if (order.context?.trim()) {
-    parts.push(`<from_the_reader>\n${order.context.trim()}\n</from_the_reader>`);
-  }
+  ].join("\n\n");
+}
 
-  const task = [KINDS[chat.kind].brief];
-  if (order.context?.trim()) {
-    task.push(`${reader} added a note, above. It is one side of the story. Use it to understand the messages, and say so if the messages disagree with it.`);
+function leftOut({ chat, name }: Part, { shown, skipped, unbrokenFrom }: Transcript, several: boolean): string {
+  return `${several ? `"${quoted(name)}"` : "The chat"} was too long to give you whole. You have ${thousands(shown)} of its ${thousands(shown + skipped)} messages: how it began, the liveliest conversations from each month, and everything since ${shortDate(chat.messages[unbrokenFrom].at)}.`;
+}
+
+export function reportPrompt({ chat, parts, sideBySide }: Material, transcripts: Transcript[], order: Order, past: Past = NO_PAST): Prompt {
+  const writer = WRITERS[order.writer];
+  const reader = chat.people[chat.me].name;
+  const several = parts.length > 1;
+  const shown = transcripts.reduce((n, t) => n + t.shown, 0);
+
+  const given = parts.map((p, i) => showChat(p, transcripts[i], several ? i + 1 : null));
+  if (sideBySide.length) given.push(`<side_by_side>\n${sideBySide.join("\n")}\n</side_by_side>`);
+  for (const r of past.reports) {
+    given.push(`<earlier_report title="${quoted(r.title)}"${r.asked ? ` asked="${quoted(r.asked)}"` : ""}>\n${r.text}\n</earlier_report>`);
   }
-  if (order.question?.trim()) {
+  const answers = (order.answers ?? []).map((a) => `${a.question} ${sayAnswer(a)}`);
+  const told = [...past.told, ...answers, order.context?.trim() ?? ""].filter(Boolean);
+  if (told.length) given.push(`<from_the_reader>\n${told.join("\n")}\n</from_the_reader>`);
+
+  const task: string[] = several ? [] : [KINDS[chat.kind].brief];
+  if (told.length) {
     task.push(
-      `${reader} has asked you this: "${order.question.trim()}"\nAnswer it plainly in the first section, then show how you got there. If the messages can't answer it, say that and answer the nearest question they can.${earlier.length ? " They have already read the earlier reports, so don't go over the same ground." : ""}`,
-      `Write 800 to 1,300 words in three to five sections.`,
+      `${reader} told you some things before you started, above. They are one side of the story and they were told to you in confidence. Let them steer what you look for, and say so if the messages disagree with them, but don't quote them or give away anything private in them: this report may be shown to the other people in it.`,
+    );
+  }
+  if (order.about) {
+    const { brief, length = LENGTH } = FOLLOW_UPS[order.about];
+    const scene = sceneOf(chat, past.read !== null);
+    task.push(
+      `${past.reports.length ? `${reader} has read the earlier reports above, so don't go over the same ground. This time they asked` : `${reader} asked`} for something particular: "${askedFor(order, scene)}".`,
+      brief({
+        ...scene,
+        reader,
+        picked: (ask) => order.answers?.find((a) => a.ask === ask)?.picks ?? [],
+        news: past.read === null ? null : { count: Math.max(0, chat.messages.length - past.read), from: past.read + 1 },
+      }),
+      shown < 200 ? `${length} ${several ? "The chats are" : "The chat is"} short, so stop sooner if there is less to say, and don't make more of it than there is.` : length,
     );
   } else {
     task.push(
-      transcript.shown < 200
+      shown < 200
         ? `This is ${reader}'s first report. The chat is short, so write 600 to 1,000 words in three or four sections and don't make more of it than there is.`
         : `This is ${reader}'s first report. Write 1,300 to 1,900 words in four to seven sections.`,
     );
   }
-  if (transcript.skipped > 0) {
-    task.push(
-      `The chat was too long to give you whole. You have ${thousands(transcript.shown)} of ${thousands(transcript.shown + transcript.skipped)} messages: how it began, the liveliest conversations from each month, and everything since ${shortDate(chat.messages[transcript.unbrokenFrom].at)}. Mention this once, in passing. The counts cover the whole chat.`,
-    );
-  }
+  const cut = parts.flatMap((p, i) => (transcripts[i].skipped > 0 ? [leftOut(p, transcripts[i], several)] : []));
+  if (cut.length) task.push(`${cut.join(" ")} Mention this once, in passing. The counts cover every message.`);
   task.push(
-    `Write in ${order.language}. Quoted messages stay in the language they were sent in. Keep the marks themselves (TITLE, DEK, NEXT, stat, chart, card, verdict, chart names and bird names) in English.`,
+    `Write in ${order.language}. Quoted messages stay in the language they were sent in. Keep the marks themselves (TITLE, DEK, NEXT, stat, chart, card, draft, verdict, chart names and bird names) in English.`,
   );
 
-  return { system: `${writer.voice}\n\n${CRAFT}`, user: `${parts.join("\n\n")}\n\n${task.join("\n\n")}` };
+  return { system: `${writer.voice}\n\n${craft(several)}`, user: `${given.join("\n\n")}\n\n${task.join("\n\n")}` };
 }
 
 /** What the writer mutters while reading. A small, quick model does these. */

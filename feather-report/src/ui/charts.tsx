@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import type { Chart } from "../engine/markup";
+import type { Chart, Comparison } from "../engine/markup";
 import { duration, percent, thousands } from "../engine/stats";
 import { useWidth } from "./hooks";
 
@@ -131,10 +131,11 @@ function Split({ parts, thin = false }: { parts: { name: string; value: number; 
   );
 }
 
-function Bars({ rows }: { rows: { key: number; name: string; value: number; label: string; more: string; note?: string; colour?: string }[] }) {
+/** Chats have longer names than people, so theirs go above the bars instead of beside them. */
+function Bars({ rows, above }: { above?: boolean; rows: { key: number; name: string; value: number; label: string; more: string; note?: string; colour?: string }[] }) {
   const most = Math.max(...rows.map((r) => r.value), 1);
   return (
-    <ul className="bars">
+    <ul className={above ? "bars above" : "bars"}>
       {rows.map((r) => (
         <li key={r.key} tabIndex={0} aria-label={`${r.name}: ${r.label}. ${r.more}`}>
           <span className="bar-name">{r.name}</span>
@@ -275,6 +276,14 @@ function Timeline({ unit, buckets }: { unit: "week" | "month"; buckets: { start:
 const hourName = (h: number) => (h === 0 ? "midnight" : h === 12 ? "noon" : h < 12 ? `${h}am` : `${h - 12}pm`);
 const THIRDS = ["At the beginning", "In the middle", "Lately"];
 
+/** What is set side by side when several chats are read. Each is about the reader, except how big the chats are. */
+const COMPARED: Record<Comparison, { title: (reader: string) => string; note?: string; head: string; say: (value: number) => string; more: string; even?: boolean }> = {
+  sizes: { title: () => "How much there is in each chat", head: "Messages", say: thousands, more: "messages" },
+  share: { title: (r) => `How much of each chat ${r} wrote`, head: "Share of the messages", say: percent, more: "of the messages", even: true },
+  first: { title: (r) => `How often ${r} starts the conversation`, head: "Share of the conversations", say: percent, more: "of the conversations", even: true },
+  waits: { title: (r) => `How long ${r} takes to answer`, note: "The usual wait, when the other one starts", head: "Usual wait", say: duration, more: "usually" },
+};
+
 export function ChartView({ chart, cast }: { chart: Chart; cast: Cast }) {
   const name = (id: number) => who(cast, id);
   switch (chart.kind) {
@@ -328,6 +337,25 @@ export function ChartView({ chart, cast }: { chart: Chart; cast: Cast }) {
           ) : (
             <Split parts={order.map((r) => part(r.who, r.value))} />
           )}
+        </Frame>
+      );
+    }
+    case "chats": {
+      const { title, note, head, say, more, even } = COMPARED[chart.measure];
+      return (
+        <Frame title={title(nameIn(cast, cast.me))} note={note} head={["Chat", head]} rows={chart.rows.map((r) => [r.name, say(r.value)])}>
+          <Bars
+            above
+            rows={chart.rows.map((r, i) => ({
+              key: i,
+              name: r.name,
+              value: r.value,
+              label: say(r.value),
+              more: `${say(r.value)} ${more}`,
+              colour: chart.measure === "sizes" ? "var(--s0)" : "var(--s2)",
+              note: even ? `${percent(1 / r.people)} would be even between ${r.people}` : undefined,
+            }))}
+          />
         </Frame>
       );
     }

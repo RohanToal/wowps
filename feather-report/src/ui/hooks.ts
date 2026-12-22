@@ -37,6 +37,29 @@ export function useWidth(ref: RefObject<Element | null>, before: number): number
   return width;
 }
 
+/**
+ * The steps of a form. Each is a place in the browser's history, so Back goes one step back and not
+ * off the page. `from` is the step it was opened from.
+ */
+export function useSteps<Step extends string>(first: Step): { step: Step; from: Step | null; to: (next: Step) => void } {
+  const [at, setAt] = useState<{ step: Step; from: Step | null }>({ step: first, from: null });
+  useEffect(() => {
+    const moved = () => {
+      const place = window.history.state as { step?: Step; from?: Step } | null;
+      setAt({ step: place?.step ?? first, from: place?.from ?? null });
+    };
+    window.addEventListener("popstate", moved);
+    return () => window.removeEventListener("popstate", moved);
+  }, [first]);
+  const to = (next: Step) => {
+    const place = { step: next, from: at.step };
+    window.history.pushState(place, "");
+    setAt(place);
+    window.scrollTo(0, 0);
+  };
+  return { ...at, to };
+}
+
 /** Copies text and says so for a moment. */
 export function useCopy(): [copied: boolean, copy: (text: string) => Promise<void>] {
   const [copied, setCopied] = useState(false);

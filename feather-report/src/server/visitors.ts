@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { Problem } from "../shared";
-import { db, one, run } from "./db";
+import { one, run, together } from "./db";
 import { digest, newId, newToken } from "./seal";
 
 const COOKIE = "feather";
@@ -112,14 +112,11 @@ export async function redeemCode(email: string, code: string, here: string | nul
   }
   const owner = String(known.id);
   if (here && here !== owner && !(await emailOf(here))) {
-    await (await db()).batch(
-      [
-        { sql: "UPDATE chats SET owner = ? WHERE owner = ?", args: [owner, here] },
-        { sql: "UPDATE reports SET owner = ? WHERE owner = ?", args: [owner, here] },
-        { sql: "UPDATE sessions SET owner = ? WHERE owner = ?", args: [owner, here] },
-        { sql: "DELETE FROM owners WHERE id = ?", args: [here] },
-      ],
-      "write",
+    await together(
+      ["UPDATE chats SET owner = ? WHERE owner = ?", owner, here],
+      ["UPDATE reports SET owner = ? WHERE owner = ?", owner, here],
+      ["UPDATE sessions SET owner = ? WHERE owner = ?", owner, here],
+      ["DELETE FROM owners WHERE id = ?", here],
     );
   }
   return owner;
@@ -131,14 +128,12 @@ export async function signIn(owner: string): Promise<void> {
 
 /** Everything this person has here, gone. */
 export async function deleteOwner(owner: string): Promise<void> {
-  await (await db()).batch(
-    [
-      { sql: "DELETE FROM reports WHERE owner = ?", args: [owner] },
-      { sql: "DELETE FROM chats WHERE owner = ?", args: [owner] },
-      { sql: "DELETE FROM sessions WHERE owner = ?", args: [owner] },
-      { sql: "DELETE FROM owners WHERE id = ?", args: [owner] },
-    ],
-    "write",
+  await together(
+    ["DELETE FROM readings WHERE report IN (SELECT id FROM reports WHERE owner = ?)", owner],
+    ["DELETE FROM reports WHERE owner = ?", owner],
+    ["DELETE FROM chats WHERE owner = ?", owner],
+    ["DELETE FROM sessions WHERE owner = ?", owner],
+    ["DELETE FROM owners WHERE id = ?", owner],
   );
 }
 

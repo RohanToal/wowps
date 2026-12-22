@@ -16,6 +16,10 @@ export const SPECIES = {
   ostrich: "head in the sand",
   penguin: "devoted, a little formal, will walk a very long way",
   rooster: "announces the day to people who are asleep",
+  flamingo: "stands out, and knows it",
+  pelican: "keeps everything, gives it back at odd moments",
+  swallow: "goes off, always comes back",
+  stork: "arrives with news, usually somebody else's",
 } as const;
 
 export type Species = keyof typeof SPECIES;
@@ -40,4 +44,8 @@ export const CAST: Species[] = [
   "cuckoo",
   "rooster",
   "ostrich",
+  "flamingo",
+  "swallow",
+  "pelican",
+  "stork",
 ];

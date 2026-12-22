@@ -28,6 +28,9 @@ export function reportName(r: ReportSummary): string {
   return r.title || "Untitled";
 }
 
+/** What was asked for. Only a question is in their own words. */
+export const askedLine = ({ about, asked }: Pick<ReportSummary, "about" | "asked">) => (about === "question" ? `“${asked}”` : asked);
+
 export function ReportRows({ reports }: { reports: ReportSummary[] }) {
   const { Link } = useNav();
   return (
@@ -38,7 +41,7 @@ export function ReportRows({ reports }: { reports: ReportSummary[] }) {
             <Stamp bird={WRITERS[r.writer].bird} size={56} />
             <span>
               <b>{reportName(r)}</b>
-              {r.question && <span>“{r.question}”</span>}
+              {r.asked && <span>{askedLine(r)}</span>}
               <span className="small">
                 {WRITERS[r.writer].name}, {shortDate(r.created)}
                 {r.shared && ", shared"}

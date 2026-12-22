@@ -1,17 +1,17 @@
 import { countedReport } from "../engine/count";
-import { asText, assemble, type ReportDoc, type Source } from "../engine/markup";
-import { findMoments, type Moment } from "../engine/moments";
-import { mutterPrompt, reportPrompt } from "../engine/prompts";
-import { transcribe } from "../engine/select";
-import { facts, measure } from "../engine/stats";
-import type { Chat } from "../engine/types";
+import { assemble, type ReportDoc } from "../engine/markup";
+import { gather, type Material } from "../engine/material";
+import { momentsIn } from "../engine/moments";
+import { mutterPrompt, reportPrompt, type Past } from "../engine/prompts";
+import { transcribeAll } from "../engine/select";
+import { pastOf } from "../orders";
 import { Problem, type Mutter } from "../shared";
 import { openChat } from "./chats";
 import { remark, write, WritingProblem } from "./claude";
-import { all, one, run } from "./db";
+import { one, run } from "./db";
 import { tellOwner } from "./mail";
-import { MOST_TRIES, openRequest, STALE, type Request } from "./reports";
-import { seal, unseal } from "./seal";
+import { chatsRead, earlierReports, MOST_TRIES, openRequest, STALE, type Request } from "./reports";
+import { seal } from "./seal";
 import { settings } from "./settings";
 
 const SAVE_EVERY = 1200;
@@ -37,17 +37,17 @@ export async function writeReport(id: string): Promise<void> {
   try {
     const row = (await one("SELECT * FROM reports WHERE id = ?", id))!;
     const request = openRequest(row);
-    const chat = await openChat(String(row.chat));
-    const stats = measure(chat);
-    const source: Source = { chat, stats, facts: facts(chat, stats) };
+    const counted = Boolean(Number(row.counted));
+    const chats = await chatsRead(id);
+    const material = gather(await Promise.all(chats.map((c) => openChat(c))));
+    const past = pastOf(await earlierReports(chats, id), !counted);
 
     let doc: ReportDoc;
-    if (Number(row.counted)) {
-      doc = assemble(countedReport(chat, stats), source);
+    if (counted) {
+      doc = assemble(countedReport(material, request, past.read), material);
     } else {
-      const moments = findMoments(chat, stats);
-      const muttering = mutter(id, chat, moments, request);
-      doc = await compose(id, String(row.chat), source, request);
+      const muttering = mutter(id, material, request);
+      doc = await compose(id, material, request, past);
       await muttering;
     }
     await run("UPDATE reports SET status = 'done', doc = ?, beat = ? WHERE id = ?", seal(`report:${id}:doc`, doc), Date.now(), id);
@@ -64,9 +64,9 @@ export async function writeReport(id: string): Promise<void> {
 const beat = (id: string) =>
   run("UPDATE reports SET beat = ? WHERE id = ? AND status = 'writing'", Date.now(), id).catch(() => {});
 
-async function compose(id: string, chatId: string, source: Source, request: Request): Promise<ReportDoc> {
-  const transcript = transcribe(source.chat, settings().transcriptTokens);
-  const prompt = reportPrompt(source.chat, source.facts, transcript, request, await earlierReports(chatId, id));
+async function compose(id: string, material: Material, request: Request, past: Past): Promise<ReportDoc> {
+  const transcripts = transcribeAll(material.parts, settings().transcriptTokens);
+  const prompt = reportPrompt(material, transcripts, request, past);
 
   let latest = "";
   let saved = "";
@@ -75,7 +75,7 @@ async function compose(id: string, chatId: string, source: Source, request: Requ
     if (saving || latest === saved) return;
     saving = true;
     saved = latest;
-    const partial = assemble(latest, source, false);
+    const partial = assemble(latest, material, false);
     await run("UPDATE reports SET doc = ?, beat = ? WHERE id = ? AND status = 'writing'", seal(`report:${id}:doc`, partial), Date.now(), id).catch(() => {});
     saving = false;
   };
@@ -84,32 +84,18 @@ async function compose(id: string, chatId: string, source: Source, request: Requ
     const raw = await write(prompt, (soFar) => {
       latest = soFar;
     });
-    const doc = assemble(raw, source);
+    const doc = assemble(raw, material);
     if (doc.blocks.length < 3) throw new WritingProblem("cut");
-    doc.title ||= source.chat.title;
+    doc.title ||= material.chat.title;
     return doc;
   } finally {
     clearInterval(timer);
   }
 }
 
-/** So a second report doesn't repeat the first. */
-async function earlierReports(chatId: string, except: string) {
-  const rows = await all(
-    "SELECT * FROM reports WHERE chat = ? AND id != ? AND status = 'done' AND counted = 0 ORDER BY created DESC LIMIT 6",
-    chatId,
-    except,
-  );
-  return rows
-    .slice(0, 3)
-    .reverse()
-    .map((row) => {
-      const doc = unseal<ReportDoc>(`report:${row.id}:doc`, row.doc);
-      return { title: doc.title, question: openRequest(row).question ?? "", text: asText(doc, "").slice(0, 14_000) };
-    });
-}
-
-async function mutter(id: string, chat: Chat, moments: Moment[], request: Request): Promise<void> {
+async function mutter(id: string, material: Material, request: Request): Promise<void> {
+  const { chat } = material;
+  const moments = momentsIn(material);
   if (!moments.length) return;
   const save = (notes: string[]) => {
     const mutters: Mutter[] = moments.map((m, i) => ({

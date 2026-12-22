@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { asText, assemble, curly } from "@/engine/markup";
+import { gather } from "@/engine/material";
 import { addNewer, buildChat, likelySame, listPeople, mergePeople, splitPerson } from "@/engine/people";
 import { roughTokens, transcribe } from "@/engine/select";
-import { DAY, duration, facts, measure } from "@/engine/stats";
+import { facts } from "@/engine/facts";
+import { DAY, duration, measure } from "@/engine/stats";
 import type { Chat, MessageKind, ParsedChat } from "@/engine/types";
 import { utc } from "./helpers";
 
@@ -183,8 +185,7 @@ describe("printed quotes", () => {
 
   it("change what the writer wrote and never the messages", () => {
     const chat = chatOf([["2026-01-05T09:00", 0, `it's "fine"`], ["2026-01-05T09:10", 1, "ok"]]);
-    const stats = measure(chat);
-    const doc = assemble(`TITLE: It's "fine"\n\n[[1 | It wasn't]]`, { chat, stats, facts: facts(chat, stats) });
+    const doc = assemble(`TITLE: It's "fine"\n\n[[1 | It wasn't]]`, gather([chat]));
     expect(doc.title).toBe("It’s “fine”");
     expect(doc.blocks[0]).toMatchObject({ messages: [{ text: `it's "fine"` }], caption: "It wasn’t" });
   });
@@ -196,8 +197,7 @@ describe("report markup", () => {
     ["2026-01-05T09:10", 1, "hey"],
     ["2026-01-05T09:11", 1, "you ok"],
   ]);
-  const stats = measure(chat);
-  const source = { chat, stats, facts: ["Eli usually answers in 3 h 12 min. 12,345 words."] };
+  const source = { ...gather([chat]), facts: ["Eli usually answers in 3 h 12 min. 12,345 words."] };
   const raw = `TITLE: The one about breakfast
 DEK: Two people, one kettle.
 
@@ -217,6 +217,7 @@ He is always late.
 [[card | Eli | duck | Mr Later | It all runs off him.]]
 [[card | Bob | duck | Nobody | Not in the chat.]]
 [[card | Nora | dragon | Someone | Not a bird.]]
+[[draft | I'm "up" already | come down?]]
 [[verdict | Buy a second kettle.]]
 
 NEXT: Who does the washing up?
@@ -235,10 +236,14 @@ NEXT: Who does the washing up?
       "stat",
       "chart",
       "card",
+      "draft",
       "verdict",
     ]);
     expect(doc.next).toEqual(["Who does the washing up?", "Is Eli all right?"]);
     expect(doc.people[1].bird).toBe("duck");
+  });
+  it("leaves a draft exactly as it was written, ready to be sent", () => {
+    expect(doc.blocks.find((b) => b.type === "draft")).toEqual({ type: "draft", text: `I'm "up" already | come down?` });
   });
   it("quotes real messages only", () => {
     const quotes = doc.blocks.flatMap((b) => (b.type === "exhibit" ? [b.messages.map((m) => m.text)] : []));

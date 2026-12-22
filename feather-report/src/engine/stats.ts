@@ -68,19 +68,19 @@ export interface Era {
   replyMinutes: (number | null)[];
 }
 
-const LAUGH =
+export const LAUGH =
   /\b(?:(?:ha|he|hi|ah|ja|je|ji|ka){2,}h?|lo+l|lmf?ao|rofl|kk+|mdr+|ptdr+|xd+|rs{2,}|w{3,}|хах\S*|555+)\b|ㅋㅋ|ㅎㅎ|笑|草|[😂🤣😹💀]/iu;
-const SORRY =
+export const SORRY =
   /\b(?:sorry|apolog\w+|perd[oó]n\w*|disculpa\w*|lo siento|désolée?|pardon|entschuldig\w*|tut mir leid|scusa\w*|mi dispiace|desculp\w+|sorri|özür|üzgünüm|przepraszam|извини\w*|прости\w*)\b|미안|죄송|ごめん|すみません|对不起|對不起|抱歉|آسف/iu;
-const LOVE =
+export const LOVE =
   /\b(?:(?:love|luv|adore) (?:you|u|ya)|ily|te (?:amo|quiero|adoro)|je t.aime|ich liebe dich|hab dich lieb|hdl|ti amo|ti voglio bene|tvb|eu te amo|ik hou van je|seni seviyorum|kocham ci[eę]|люблю тебя)\b|사랑해|愛してる|大好き|爱你|愛你|أحبك|بحبك/iu;
 const EMOJI =
   /\p{Regional_Indicator}{2}|(?![©®™])\p{Extended_Pictographic}(?:\ufe0f|\p{Emoji_Modifier})?(?:\u200d\p{Extended_Pictographic}(?:\ufe0f|\p{Emoji_Modifier})?)*/gu;
-const WORD = /[\p{L}\p{N}][\p{L}\p{M}\p{N}'’]*/gu;
+export const WORD = /[\p{L}\p{N}][\p{L}\p{M}\p{N}'’]*/gu;
 /** Scripts that don't put spaces between words. */
 const UNSPACED = /[\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff]/;
-const QUESTION = /[?？؟]/;
-const LINK = /https?:\/\/\S+/g;
+export const QUESTION = /[?？؟]/;
+export const LINK = /https?:\/\/\S+/g;
 
 export function countWords(text: string): number {
   const spaced = text.match(WORD)?.length ?? 0;
@@ -252,13 +252,15 @@ export function measure(chat: Chat): Stats {
   for (const counts of wordCounts) for (const [w, c] of counts) bump(everyone, w, c);
   const sum = (counts: Map<string, number>) => [...counts.values()].reduce((a, b) => a + b, 0);
   const allWords = sum(everyone);
+  // Calling someone by their name isn't a habit of speech.
+  const names = new Set(people.flatMap((p) => [p.name, ...p.aliases].flatMap((name) => name.toLowerCase().match(WORD) ?? [])));
 
   list.forEach((p, i) => {
     p.share = messages.length ? p.messages / messages.length : 0;
     p.emojis = top(emojis[i], 6);
     p.replyMinutes = pair ? usual[i] : null;
     p.repeats = top(phrases[i], 5, 4);
-    p.favourites = favouriteWords(wordCounts[i], sum(wordCounts[i]), everyone, allWords);
+    p.favourites = favouriteWords(wordCounts[i], sum(wordCounts[i]), everyone, allWords, names);
   });
 
   let busiest = { day: from, count: 0 };
@@ -302,7 +304,7 @@ function nextBucket(at: number, unit: "week" | "month"): number {
 }
 
 /** Words that say nothing about anyone. English first, then the short glue of other languages. */
-const COMMON = new Set(
+export const COMMON = new Set(
   `the and that this with have has had was were are you your yours for not but what when who why how all any can can't
   could should would will just from they them then than there their it's its i'm i've i'll i'd don't didn't doesn't isn't
   that's what's he's she's we're you're out get got she him her his our one about like some been did does going know
@@ -317,12 +319,13 @@ function favouriteWords(
   mineTotal: number,
   all: Map<string, number>,
   allTotal: number,
+  skip: Set<string>,
 ): [string, number][] {
   const others = allTotal - mineTotal;
   if (mineTotal < 50 || others < 50) return [];
   const scored: [string, number, number][] = [];
   for (const [word, count] of mine) {
-    if (count < 4 || COMMON.has(word)) continue;
+    if (count < 4 || COMMON.has(word) || skip.has(word)) continue;
     const rest = (all.get(word) ?? 0) - count;
     const score = Math.log((count + 0.5) / (mineTotal + 1)) - Math.log((rest + 1.5) / (others + 3));
     if (score > 0.9) scored.push([word, count, score * Math.sqrt(count)]);
@@ -391,61 +394,3 @@ export function duration(minutes: number): string {
 
 export const thousands = (n: number) => Math.round(n).toLocaleString("en-GB");
 export const percent = (share: number) => `${Math.round(share * 100)}%`;
-
-/**
- * The counts, in plain words. The writer is given these so it never has to count for itself,
- * and any number it prints is checked against them.
- */
-export function facts(chat: Chat, stats: Stats): string[] {
-  const name = (id: number) => chat.people[id].name;
-  const out: string[] = [
-    `${thousands(stats.total)} messages from ${shortDate(stats.from)} to ${shortDate(stats.to)}: ${thousands(stats.daysSpanned)} days, with messages on ${thousands(stats.daysActive)} of them. Longest run of days in a row: ${stats.longestStreak}.`,
-    `${thousands(stats.conversations)} separate conversations. A new one starts after six quiet hours, or after two days if nobody had answered.`,
-    `Busiest day: ${longDate(stats.busiest.day)}, ${thousands(stats.busiest.count)} messages.`,
-  ];
-  if (stats.silence && stats.silence.days >= 2) {
-    out.push(
-      `Longest silence: ${stats.silence.days} days, ${shortDate(stats.silence.from)} to ${shortDate(stats.silence.to)}. ${name(stats.silence.brokenBy)} broke it with #${stats.silence.id + 1}.`,
-    );
-  }
-  const quiet = stats.people.length > 14 ? stats.people.slice(14) : [];
-  for (const p of stats.people.slice(0, 14)) {
-    if (!p.messages) continue;
-    const parts = [
-      `${thousands(p.messages)} messages (${percent(p.share)})`,
-      `${thousands(p.words)} words`,
-      `started ${p.started} conversations`,
-      p.answered > 0 && `was first to answer in ${p.answered}`,
-      p.replyMinutes !== null && `usually takes ${duration(p.replyMinutes)} to answer when the other one starts`,
-      p.chased > 0 && `wrote again after an hour or more with no answer: ${p.chased}`,
-      p.questions > 0 && `${p.questions} messages with a question`,
-      p.laughs > 0 && `laughed in ${p.laughs}`,
-      p.sorries > 0 && `said sorry in ${p.sorries}`,
-      p.loves > 0 && `said "love you" in ${p.loves}`,
-      p.photos > 0 && `${p.photos} photos or videos`,
-      p.voice > 0 && `${p.voice} voice notes`,
-      p.stickers > 0 && `${p.stickers} stickers or GIFs`,
-      p.deleted > 0 && `deleted ${p.deleted}`,
-      p.nights > 0 && `${p.nights} sent between midnight and 5am`,
-      p.longest && p.longest.words > 40 && `longest message #${p.longest.id + 1} at ${p.longest.words} words`,
-      p.emojis.length > 0 && `top emoji ${p.emojis.slice(0, 4).map(([e, c]) => `${e} ${c}`).join(", ")}`,
-      p.favourites.length > 0 && `words they use more than others: ${p.favourites.map(([w, c]) => `${w} (${c})`).join(", ")}`,
-      p.repeats.length > 0 && `sends again and again: ${p.repeats.map(([t, c]) => `"${t}" (${c})`).join(", ")}`,
-    ].filter(Boolean);
-    out.push(`${name(p.who)}: ${parts.join("; ")}.`);
-  }
-  if (quiet.length) out.push(`${quiet.length} more people wrote ${thousands(quiet.reduce((s, p) => s + p.messages, 0))} messages between them.`);
-  stats.thirds?.forEach((era, i) => {
-    const people = stats.people
-      .filter((p) => p.share >= 0.05)
-      .slice(0, 6)
-      .map((p) => {
-        const reply = era.replyMinutes[p.who];
-        return `${name(p.who)} ${percent(era.shares[p.who])} of messages, started ${era.started[p.who]} conversations${reply === null ? "" : `, takes ${duration(reply)} to answer`}`;
-      });
-    out.push(
-      `${["First", "Middle", "Last"][i]} third, ${shortDate(era.from)} to ${shortDate(era.to)}: ${era.perDay.toFixed(1)} messages a day; ${people.join("; ")}.`,
-    );
-  });
-  return out;
-}

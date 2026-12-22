@@ -28,11 +28,12 @@ const doc = sampleDoc(love);
 const features: Features = { ai: true, mail: true, keepDays: 7, keepHoursUnused: 48 };
 const view = (changes: Partial<ReportView> = {}): ReportView => ({
   id: "abc",
-  chatId: "chat",
+  chatIds: ["chat"],
   title: doc.title,
   status: "done",
   writer: "frank",
-  question: "",
+  about: null,
+  asked: "",
   created: Date.UTC(2026, 11, 7),
   shared: false,
   counted: false,
@@ -43,6 +44,8 @@ const view = (changes: Partial<ReportView> = {}): ReportView => ({
   mutters: [],
   problem: null,
   people: ["Nora", "Eli"],
+  me: 0,
+  chats: [],
   messageCount: 193,
   ...changes,
 });
@@ -58,7 +61,7 @@ describe("a report page, drawn on the server", () => {
   });
 
   it("gives a visitor the report and none of the buttons", () => {
-    const html = report({ mine: false, shared: true, question: "Is it over?" });
+    const html = report({ mine: false, shared: true, about: "question", asked: "Is it over?" });
     expect(html).toContain(doc.title);
     expect(html).toContain("Show Frank a chat");
     for (const secret of ["Is it over?", "Turn the link off", "Delete this report", "/chats/chat"]) expect(html).not.toContain(secret);

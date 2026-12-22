@@ -6,6 +6,7 @@ import { WRITERS, type WriterId } from "../engine/writers";
 import { Bird } from "./Bird";
 import { Bubbles, Hand, Postmark, Stamp } from "./bits";
 import { ChartView } from "./charts";
+import { Draft } from "./Draft";
 
 type Run = Exclude<Block, { type: "card" | "stat" }> | { type: "cast"; cards: Extract<Block, { type: "card" }>[] } | { type: "stats"; stats: Extract<Block, { type: "stat" }>[] };
 
@@ -33,7 +34,7 @@ function inline(text: string): ReactNode {
   });
 }
 
-function Exhibit({ messages, caption, doc }: { messages: QuotedMessage[]; caption: string; doc: ReportDoc }) {
+function Exhibit({ messages, caption, chat, doc }: { messages: QuotedMessage[]; caption: string; chat?: string; doc: ReportDoc }) {
   const days: QuotedMessage[][] = [];
   for (const m of messages) {
     const last = days[days.length - 1];
@@ -44,7 +45,10 @@ function Exhibit({ messages, caption, doc }: { messages: QuotedMessage[]; captio
     <figure className="exhibit">
       {days.map((day) => (
         <div key={day[0].at}>
-          <p className="exhibit-day">{longDate(day[0].at)}</p>
+          <p className="exhibit-day">
+            {chat && `${chat}, `}
+            {longDate(day[0].at)}
+          </p>
           <Bubbles
             said={day.map((m) => ({
               who: doc.people[m.who]?.name ?? "",
@@ -81,7 +85,7 @@ export function LetterBody({ doc, writer }: { doc: ReportDoc; writer: WriterId }
           </ul>
         );
       case "exhibit":
-        return <Exhibit key={i} messages={b.messages} caption={b.caption} doc={doc} />;
+        return <Exhibit key={i} messages={b.messages} caption={b.caption} chat={b.chat === undefined ? undefined : doc.chats?.[b.chat]} doc={doc} />;
       case "stats":
         return (
           <dl key={i} className="figures">
@@ -100,7 +104,7 @@ export function LetterBody({ doc, writer }: { doc: ReportDoc; writer: WriterId }
               <li key={k}>
                 <Stamp bird={c.bird} size={92} label={c.bird} />
                 <div>
-                  <h3>{doc.people[c.who]?.name}</h3>
+                  <h3>{c.who === undefined ? doc.chats?.[c.chat!] : doc.people[c.who]?.name}</h3>
                   <Hand>{c.title}</Hand>
                   {c.text && <p>{inline(c.text)}</p>}
                 </div>
@@ -108,6 +112,8 @@ export function LetterBody({ doc, writer }: { doc: ReportDoc; writer: WriterId }
             ))}
           </ul>
         );
+      case "draft":
+        return <Draft key={i} text={b.text} />;
       case "chart":
         return <ChartView key={i} chart={b.chart} cast={doc} />;
       case "verdict":
