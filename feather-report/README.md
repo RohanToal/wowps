@@ -31,7 +31,7 @@ Every setting is optional and explained in [.env.example](.env.example). Copy it
 Claude is the only cost. Going by list prices, a report on a very long chat comes to about $0.70 and one on a short chat to about
 $0.20. Those are estimates and nobody has measured them yet. So that a busy day can't surprise you, the site stops at 40 written
 reports a day from one browser, 80 from one internet address and 200 in total. Change those with `LIMIT_PER_VISITOR`,
-`LIMIT_PER_ADDRESS` and `LIMIT_PER_DAY`.
+`LIMIT_PER_ADDRESS` and `LIMIT_PER_DAY`. The limit per address is also how many chats can be sent from there in a day.
 
 Reports are written by Claude Opus 5.6, which needs an organization with 30-day data retention. If yours has zero data
 retention, set `REPORT_MODEL=claude-opus-5-5`. When Claude declines a report, the API tries another Claude model before giving
