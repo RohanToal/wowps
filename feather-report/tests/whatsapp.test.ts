@@ -74,6 +74,25 @@ describe("WhatsApp on Android", () => {
   });
 });
 
+it("keeps what was written under a photo that didn't come along", () => {
+  const messages = parse([
+    `05/01/2026, 14:07 - Tobes: <Media omitted>`,
+    `our table, the good one`,
+    `by the window`,
+    `05.01.26, 14:08 - Ines: <Medien ausgeschlossen>`,
+    `05.01.26, 14:09 - Ines: <Medien ausgeschlossen>`,
+    `Tisch vier`,
+    `05/01/2026, 14:10 - Tobes: <b>bold</b>`,
+    `is not a photo`,
+  ]);
+  expect(messages.map((m) => [m.kind, m.text])).toEqual([
+    ["media", "our table, the good one\nby the window"],
+    ["media", ""],
+    ["media", "Tisch vier"],
+    ["text", "<b>bold</b>\nis not a photo"],
+  ]);
+});
+
 describe("dates and clocks around the world", () => {
   it.each([
     ["US, narrow space before PM", `1/15/26, 2:06\u202fPM - Sam: hi`, "2026-01-15T14:06"],

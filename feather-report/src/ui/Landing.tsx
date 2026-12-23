@@ -103,8 +103,8 @@ export function Landing({ features, excerpt }: { features: Features; excerpt: Ex
         <div className="wrap">
           <h1>Let a pigeon read your messages</h1>
           <p className="lead">
-            His name is Frank. Upload a WhatsApp, iMessage or Instagram chat and he’ll read it, then write down what he honestly thinks of
-            everyone in it. You included.
+            His name is Frank. Upload a WhatsApp, iMessage or Instagram chat and he’ll read every message of it, then write down what he honestly
+            thinks of everyone in it. You included.
           </p>
           <p className="actions">
             <Link href="/setup" className="btn">

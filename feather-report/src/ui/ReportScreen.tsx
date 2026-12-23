@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import { BRAND } from "../brand";
 import { FOLLOW_UP_IDS } from "../engine/followups";
 import { asText, curly } from "../engine/markup";
-import { clock, thousands } from "../engine/stats";
+import { clock, shortDate, thousands } from "../engine/stats";
 import { WRITERS, type WriterId } from "../engine/writers";
 import { Problem, type ChatDetail, type ReportView } from "../shared";
 import { useBackend, useLinkTo, useMe, wordsFor } from "./backend";
@@ -15,6 +15,7 @@ import { FollowUpRows, nextHref, QuestionLinks, questionsFor, suggestionsFor } f
 import { askedLine } from "./Chats";
 import { goOnFrom, useCopy } from "./hooks";
 import { Letter, listNames } from "./Letter";
+import { LongRead } from "./LongRead";
 import { useNav } from "./nav";
 import { Page } from "./Shell";
 import { Sure } from "./Sure";
@@ -34,6 +35,17 @@ const short = (text: string, most: number) => (text.length > most ? `${text.slic
 /** "9,120 messages between Nora and Eli", or "in" the names of the chats when there are several. */
 const readFrom = ({ messageCount, people, chats }: ReportView) =>
   `${thousands(messageCount)} messages ${chats.length ? `in ${listNames(chats)}` : `between ${listNames(people)}`}`;
+
+/** Who wrote it, and how much of the chat they read. It only says all of it when that is known. */
+function bylineOf(view: ReportView): string {
+  if (view.counted) return `Counted, not read: ${readFrom(view)}`;
+  const { name } = WRITERS[view.writer];
+  const read = view.doc?.read;
+  if (!read) return `${name}, on ${readFrom(view)}`;
+  const missed = read.missed.reduce((n, m) => n + m.count, 0);
+  if (missed) return `${name}, on ${thousands(view.messageCount - missed)} of the ${readFrom(view)}`;
+  return `${name}, on all ${readFrom(view)}${read.parts > 1 ? `, read in ${read.parts} parts` : ""}`;
+}
 
 export function NothingHere() {
   const { Link } = useNav();
@@ -129,6 +141,9 @@ function Reading({ view, lost, onOpen }: { view: ReportView; lost: boolean; onOp
   const names = view.people;
   const readable = (view.doc?.blocks.length ?? 0) > 2;
   const done = view.status === "done";
+  const local = me?.features.local;
+  const inParts = !done && view.progress;
+  const writing = readable || (inParts && inParts.read >= view.messageCount);
   const stops: Stop[] = view.mutters.length
     ? view.mutters.map((m) => {
         const messages = m.messages.slice(-2);
@@ -159,11 +174,12 @@ function Reading({ view, lost, onOpen }: { view: ReportView; lost: boolean; onOp
       )}
       <div className="narrow">
         <div aria-live="polite">
-          <h1>{done ? "It’s finished" : readable ? `${writer.name} is writing` : `${writer.name} is reading`}</h1>
+          <h1>{done ? "It’s finished" : writing ? `${writer.name} is writing` : `${writer.name} is reading`}</h1>
           <p className="lead">
             {done ? `${thousands(view.messageCount)} messages, read and written up.` : `${readFrom(view)}.`}
           </p>
         </div>
+        {inParts && <HowFar view={view} />}
         {(readable || done) && (
           <p className="actions">
             <button type="button" className="btn" onClick={onOpen}>
@@ -173,9 +189,10 @@ function Reading({ view, lost, onOpen }: { view: ReportView; lost: boolean; onOp
         )}
         {!done && (
           <p className="small">
-            {me?.features.local
+            {local
               ? "Keep this page open until it’s done. You can look around in the meantime, and the report will be under Your chats."
               : "You can close this page. The report will be under Your chats when it’s done."}
+            {local && inParts && " If it’s cut off, trying again goes on from the part it had reached."}
           </p>
         )}
         {lost && <Trouble>The connection dropped. We’re still trying, and nothing is lost.</Trouble>}
@@ -184,10 +201,29 @@ function Reading({ view, lost, onOpen }: { view: ReportView; lost: boolean; onOp
   );
 }
 
+/** How much of a long chat has been read by now. */
+function HowFar({ view }: { view: ReportView }) {
+  const { read, until } = view.progress!;
+  const total = view.messageCount;
+  const all = read >= total;
+  return (
+    <div className="how-far">
+      <progress value={read} max={total} aria-label="Messages read" />
+      <p>
+        <b>{all ? `All ${thousands(total)} messages have been read` : `${thousands(read)} of ${thousands(total)} messages read`}</b>
+        {/* Several chats are read one after another, so a date would jump back. */}
+        {!all && until > 0 && !view.chats.length && `, up to ${shortDate(until)}`}
+      </p>
+      {!all && <p className="small">That’s too much to read in one go, so it’s read in parts from beginning to end. Nothing is skipped.</p>}
+    </div>
+  );
+}
+
 function Failed({ view, onRetried }: { view: ReportView; onRetried: () => void }) {
   const backend = useBackend();
   const { Link } = useNav();
   const [trouble, setTrouble] = useState("");
+  const read = view.progress?.read ?? 0;
   const retry = async () => {
     setTrouble("");
     try {
@@ -202,6 +238,13 @@ function Failed({ view, onRetried }: { view: ReportView; onRetried: () => void }
       <Stamp bird={WRITERS[view.writer].bird} size={130} />
       <h1>No report this time</h1>
       <p className="lead">{view.problem && curly(view.problem)}</p>
+      {read > 0 && !view.chatGone && (
+        <p>
+          {read < view.messageCount
+            ? `${thousands(read)} of ${thousands(view.messageCount)} messages had been read by then. Trying again goes on from there.`
+            : "All the messages had been read by then. Trying again goes straight on to the writing."}
+        </p>
+      )}
       {trouble && <Trouble>{trouble}</Trouble>}
       {view.mine && (
         <p className="actions">
@@ -222,7 +265,6 @@ function Failed({ view, onRetried }: { view: ReportView; onRetried: () => void }
 function Finished({ view, onChange }: { view: ReportView; onChange: (view: ReportView) => void }) {
   const { Link } = useNav();
   const writer = WRITERS[view.writer];
-  const doc = view.doc!;
   const writing = view.status !== "done";
   return (
     <Page className="report-page">
@@ -233,16 +275,8 @@ function Finished({ view, onChange }: { view: ReportView; onChange: (view: Repor
             <bdi>{askedLine(view)}</bdi>
           </p>
         )}
-        <Letter
-          doc={doc}
-          writer={view.writer}
-          date={view.created}
-          byline={
-            view.counted
-              ? `Counted, not read: ${readFrom(view)}`
-              : `${writer.name}, on ${readFrom(view)}`
-          }
-        >
+        {!writing && view.mine && <NotAllOfIt view={view} />}
+        <Letter doc={view.doc!} writer={view.writer} date={view.created} byline={bylineOf(view)}>
           {writing && (
             <p className="busy still" role="status">
               <Bird name={writer.bird} size={64} className="pecks" />
@@ -265,6 +299,54 @@ function Finished({ view, onChange }: { view: ReportView; onChange: (view: Repor
         )}
       </div>
     </Page>
+  );
+}
+
+/** Reports from before long chats were read in full don't say what they skipped. Chats shorter than this always fitted. */
+const ALWAYS_FITTED = 1000;
+
+/** Says so when a report was written without some of the messages, with a way to have them all read. */
+function NotAllOfIt({ view }: { view: ReportView }) {
+  const backend = useBackend();
+  const { me } = useMe();
+  const { go } = useNav();
+  const [asking, setAsking] = useState(false);
+  const [trouble, setTrouble] = useState("");
+  const read = view.doc!.read;
+  if (view.counted || (read ? !read.missed.length : view.messageCount <= ALWAYS_FITTED)) return null;
+  const again = async () => {
+    setAsking(true);
+    setTrouble("");
+    try {
+      go(`/r/${await backend.again(view.id)}`);
+    } catch (e) {
+      setTrouble(wordsFor(e));
+      setAsking(false);
+    }
+  };
+  return (
+    <section className="heads-up">
+      {read ? (
+        <p>
+          Claude declined to read some of it: {listNames(read.missed.map((m) => `${thousands(m.count)} messages from ${shortDate(m.from)} to ${shortDate(m.to)}`))}. Nothing in this
+          report comes from those.
+        </p>
+      ) : (
+        <p>This was written before long chats were read in full, so some messages may have been skipped. It should have said so.</p>
+      )}
+      {!view.chatGone && (
+        <>
+          <LongRead total={view.messageCount} several={view.chats.length > 0} features={me?.features} />
+          {trouble && <Trouble>{trouble}</Trouble>}
+          <p className="actions">
+            <button type="button" className="btn small" disabled={asking} onClick={() => void again()}>
+              {read ? "Try all of it again" : "Have every message read"}
+            </button>
+          </p>
+          <p className="small">That makes a new report, and you keep this one.</p>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -332,6 +414,11 @@ function After({ view, onChange }: { view: ReportView; onChange: (view: ReportVi
           </p>
         ) : (
           <>
+            {chat && (chat.cut || chat.holes.length > 0) && (
+              <p>
+                The file this chat came from may not have all of it. <Link href={`/chats/${home}`}>See what seems to be missing</Link>
+              </p>
+            )}
             {questions.length > 0 && <QuestionLinks questions={questions} href={ask} />}
             {chat && <FollowUpRows chat={chat} ids={suggestionsFor(chat)} />}
             <p className="actions">

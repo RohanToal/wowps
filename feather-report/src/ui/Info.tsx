@@ -46,9 +46,9 @@ function LocalPrivacy({ features: f }: { features: Features }) {
       {f.ai ? (
         <p>
           Claude, an AI model made by Anthropic, through your own Claude account and under the terms that go with it. Nothing is sent until you
-          order a report. Then the text goes along with what you’ve told the writer and, for a follow-up, the last few reports on the same chat,
-          so the new one doesn’t repeat them. A very long chat is sent in part: how it began, everything recent, and the liveliest conversations in
-          between.
+          order a report. Then every message goes along, with what you’ve told the writer and, for a follow-up, the last few reports on the same
+          chat, so the new one doesn’t repeat them. A very long chat is sent in several parts. The notes Claude takes on each part stay in this
+          browser until the report is finished, and never longer than the messages.
         </p>
       ) : (
         <p>Nobody. Claude can’t be asked from here, so reports are made by counting, and your messages go no further.</p>
@@ -88,11 +88,11 @@ export function Privacy({ features: f }: { features: Features }) {
       <h2>Who reads it</h2>
       {f.ai ? (
         <p>
-          Claude, an AI model made by Anthropic. The text goes to Anthropic’s API for every report, along with what you’ve told the writer and, for
-          a follow-up, the last few reports on the same chat, so the new one doesn’t repeat them. Anthropic{" "}
+          Claude, an AI model made by Anthropic. For every report, all of the chat goes to Anthropic’s API, along with what you’ve told the writer
+          and, for a follow-up, the last few reports on the same chat, so the new one doesn’t repeat them. A very long chat goes in several
+          parts. Anthropic{" "}
           <a href="https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data">deletes what it’s sent within 30 days</a>{" "}
-          and doesn’t train its models on it. A very long chat is sent in part: how it began, everything recent, and the liveliest
-          conversations in between.
+          and doesn’t train its models on it.
         </p>
       ) : (
         <p>Nobody, on this copy of the site. No AI is connected to it, so reports are made by counting, and your messages go no further.</p>
@@ -105,6 +105,7 @@ export function Privacy({ features: f }: { features: Features }) {
           Messages are stored encrypted and deleted {days(f.keepDays)} after your last report, or {span(f.keepHoursUnused)} after you upload them if
           you never ask for one.
         </li>
+        {f.ai && <li>The notes Claude takes while it reads a very long chat are stored encrypted until the report is finished, and never longer than the messages.</li>}
         <li>Reports are kept until you delete them, encrypted too, and so are the answers you gave for them. A report contains the messages it quotes.</li>
         {f.mail && <li>Your email address, if you leave one, is kept until you delete everything. It’s used for sign-in codes and to tell you a report is done.</li>}
       </ul>
@@ -173,9 +174,22 @@ export function Faq({ features: f }: { features: Features }) {
       </Question>
       <Question ask="Does he read all of it?">
         <p>
-          If it fits, yes. Years of messages don’t fit, so for long chats he reads how it began, everything recent, and the liveliest
-          conversations from each month in between. The numbers always cover every message.
+          Yes. Every message in the file is read, for the first report and for every follow-up. The top of each report says how many that was.
         </p>
+        {f.ai && (
+          <p>
+            Years of messages are too much to read in one go. Those are read in parts, from beginning to end, with notes on each part. The report is
+            written from all the notes, the messages that stood out and the latest ones. That takes longer, and you can see how far he’s got.
+          </p>
+        )}
+        <p>Photos, videos, voice notes and calls aren’t in the text, so he only knows that they were there.</p>
+      </Question>
+      <Question ask="Why isn’t all of my chat here?">
+        <p>
+          Some apps leave part of it out of the file. WhatsApp usually stops at the latest 40,000 messages, or at 10,000 when photos and videos come
+          along. Instagram only gives you the last year unless you ask for all time. You’re told when a file looks cut short.
+        </p>
+        <p>If you have an older export of the same chat, add it as well. The two become one, and what’s in both is only kept once.</p>
       </Question>
       <Question ask="Will the others find out?">
         <p>
@@ -192,7 +206,9 @@ export function Faq({ features: f }: { features: Features }) {
       <Question ask="What does it cost?">
         <p>
           Nothing. Every report is free and whole, every follow-up included, and all three writers are there from the start.
-          {f.local && f.ai && " In this preview the reading is done through your own Claude account, so each report counts towards your plan’s limits."}
+          {f.local &&
+            f.ai &&
+            " In this preview the reading is done through your own Claude account, so each report counts towards your plan’s limits. A very long chat counts for more, because all of it is read every time."}
         </p>
       </Question>
       <Question ask="Can I ask for something specific?">
@@ -203,7 +219,7 @@ export function Faq({ features: f }: { features: Features }) {
         </p>
         <p>
           Before it’s written, each report asks you a few questions of its own. After those you can say what isn’t in the messages, put right what the
-          last report got wrong, and add newer messages. <Link href="/follow-ups">See every report and what it asks</Link>
+          last report got wrong, and add more messages. <Link href="/follow-ups">See every report and what it asks</Link>
         </p>
       </Question>
       <Question ask="Is the report in my language?">

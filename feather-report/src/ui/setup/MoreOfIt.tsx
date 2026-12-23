@@ -44,7 +44,7 @@ export function MoreOfIt({ parsed, people, others, onAdded }: {
       <AnotherExport title={parsed.title} onFound={(more) => add(more)} />
       {trouble && <Trouble>{trouble}</Trouble>}
       {asking && (
-        <div className="same" role="alert">
+        <div className="heads-up" role="alert">
           <p>
             That looks like a different chat: {thousands(asking.messages.length)} messages between{" "}
             <b>{listNames(listPeople(asking).map((p) => p.name))}</b>. Put them together anyway? That makes sense when it’s the same person on another number, or the same group in a new chat.

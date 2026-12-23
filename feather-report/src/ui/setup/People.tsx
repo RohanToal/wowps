@@ -85,7 +85,7 @@ export function People({ held, parsed, people, me, onChange, onDone }: {
       {held}
 
       {ask && (
-        <div className="same" role="status">
+        <div className="heads-up" role="status">
           <p>
             Are <b>{ask[0].name}</b> and <b>{ask[1].name}</b> the same person?
           </p>

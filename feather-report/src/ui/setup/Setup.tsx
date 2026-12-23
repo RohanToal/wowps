@@ -15,6 +15,7 @@ import { goOnFrom, useDraft, useSteps } from "../hooks";
 import { KindStamps } from "../Landing";
 import { listNames } from "../Letter";
 import { Login } from "../Login";
+import { LongRead } from "../LongRead";
 import { useNav } from "../nav";
 import { Context, PickLanguage, PickWriter, rememberLanguage, usualLanguage } from "../OrderFields";
 import { Page, Progress } from "../Shell";
@@ -277,6 +278,7 @@ export function Setup({ kind: given, sample: slug, into, also = [] }: {
             <PickWriter value={writer} onChange={setWriter} />
             <Context value={context} onChange={setContext} writer={writer} />
             <PickLanguage value={language} onChange={setLanguage} />
+            <LongRead total={total} features={visitor?.features} />
           </div>
           {trouble && <Trouble>{trouble}</Trouble>}
           <div className="next">

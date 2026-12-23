@@ -2215,15 +2215,19 @@ code {
   background: var(--paper);
 }
 
-.same {
+.heads-up {
   margin-top: 26px;
   padding: 18px 20px 22px;
   border-radius: 14px;
   background: var(--sky);
 }
 
-.same .actions {
+.heads-up .actions {
   margin-top: 12px;
+}
+
+.heads-up > p + p:not(.actions) {
+  margin-top: 10px;
 }
 
 .people {
@@ -2488,6 +2492,12 @@ input[type="radio"] {
   grid-area: 1 / 2 / span 2;
 }
 
+.recap dl + p {
+  margin: 6px 0 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
 .told-first {
   margin: 0 0 26px;
 }
@@ -2566,6 +2576,42 @@ input[type="radio"] {
 
 .reading .small {
   margin-top: 20px;
+}
+
+.how-far {
+  width: min(440px, 100%);
+  margin: 26px auto 0;
+}
+
+.how-far progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 12px;
+  margin-bottom: 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--ground-2);
+  overflow: hidden;
+}
+
+.how-far progress::-webkit-progress-bar {
+  background: var(--ground-2);
+}
+
+.how-far progress::-webkit-progress-value {
+  border-radius: 6px;
+  background: var(--ink);
+  transition: inline-size 0.6s;
+}
+
+.how-far progress::-moz-progress-bar {
+  border-radius: 6px;
+  background: var(--ink);
+}
+
+.how-far .small {
+  margin-top: 4px;
 }
 
 .envelope {

@@ -9,11 +9,14 @@ import { http } from "@/ui/http";
 import { AskField } from "@/ui/Asks";
 import { ChartView } from "@/ui/charts";
 import { FollowUps } from "@/ui/FollowUps";
+import { Gaps } from "@/ui/Gaps";
 import { Faq, Privacy } from "@/ui/Info";
 import { Landing } from "@/ui/Landing";
+import { LongRead } from "@/ui/LongRead";
 import { NavContext, type LinkProps, type Nav } from "@/ui/nav";
 import { ReportScreen } from "@/ui/ReportScreen";
 import { SampleScreen } from "@/ui/SampleScreen";
+import { Held } from "@/ui/setup/People";
 import { Setup } from "@/ui/setup/Setup";
 
 /** Draws a page the way the server does, where there is no window to lean on. */
@@ -93,6 +96,95 @@ describe("a report page, drawn on the server", () => {
   });
 });
 
+describe("how much of a chat was read", () => {
+  const march = Date.UTC(2023, 2, 3);
+  const long = { status: "writing", doc: null, messageCount: 48_213 } as const;
+
+  it("shows how far the reading of a long chat has got", () => {
+    const html = report({ ...long, progress: { read: 12_400, until: march } });
+    expect(html).toContain('<progress value="12400" max="48213"');
+    expect(html).toContain("12,400 of 48,213 messages read</b>, up to 3 Mar 2023");
+    expect(html).toContain("Nothing is skipped");
+    expect(html).toContain("Frank is reading");
+    // One chat after another has no single date to have got to.
+    expect(report({ ...long, chats: ["Eli", "Quiz"], progress: { read: 12_400, until: march } })).not.toContain("up to 3 Mar");
+    expect(report({ ...long, progress: { read: 0, until: 0 } })).not.toContain("up to");
+    const all = report({ ...long, progress: { read: 48_213, until: march } });
+    expect(all).toContain("All 48,213 messages have been read");
+    expect(all).toContain("Frank is writing");
+    expect(report(long)).not.toContain("<progress");
+  });
+
+  it("says where a second try goes on", () => {
+    const failed = { ...long, status: "failed", problem: "Too busy." } as const;
+    expect(report({ ...failed, progress: { read: 12_400, until: march } })).toContain("12,400 of 48,213 messages had been read by then. Trying again goes on from there.");
+    expect(report({ ...failed, progress: { read: 48_213, until: march } })).toContain("goes straight on to the writing");
+    for (const nothing of [{ progress: null }, { progress: { read: 0, until: 0 } }, { progress: { read: 12_400, until: march }, chatGone: true }]) {
+      expect(report({ ...failed, ...nothing })).not.toContain("had been read");
+    }
+  });
+
+  it("claims all of it only when that is so", () => {
+    expect(report()).toContain("Frank, on all 193 messages between Nora and Eli<");
+    expect(report({ messageCount: 48_213, doc: { ...doc, read: { parts: 13, missed: [] } } })).toContain("Frank, on all 48,213 messages between Nora and Eli, read in 13 parts");
+    expect(report({ counted: true, doc })).toContain("Counted, not read: 193 messages between Nora and Eli");
+    // Still being written, so nobody knows yet.
+    expect(report({ doc })).not.toContain("on all");
+  });
+
+  it("owns up to what wasn't read, and offers to read it again", () => {
+    const missed = [
+      { count: 3000, from: march, to: Date.UTC(2023, 4, 9) },
+      { count: 213, from: Date.UTC(2024, 0, 1), to: Date.UTC(2024, 0, 9) },
+    ];
+    const some: Partial<ReportView> = { messageCount: 48_213, doc: { ...doc, read: { parts: 13, missed } } };
+    const html = report(some);
+    expect(html).toContain("Frank, on 45,000 of the 48,213 messages between Nora and Eli");
+    expect(html).toContain("3,000 messages from 3 Mar 2023 to 9 May 2023 and 213 messages from 1 Jan 2024 to 9 Jan 2024");
+    expect(html).toContain("Try all of it again");
+    const old: Partial<ReportView> = { messageCount: 9120, doc };
+    expect(report(old)).toContain("some messages may have been skipped");
+    expect(report(old)).toContain("Have every message read");
+    expect(report({ ...old, chatGone: true })).toContain("some messages may have been skipped");
+    expect(report({ ...old, chatGone: true })).not.toContain("Have every message read");
+    for (const fine of [{ messageCount: 900 }, { counted: true }, { mine: false }]) expect(report({ ...old, ...fine })).not.toContain("may have been skipped");
+  });
+
+  it("says beforehand what a long chat takes", () => {
+    const say = (total: number, f: Partial<Features> = {}, several = false) => draw(<LongRead total={total} several={several} features={{ ...features, ...f }} />);
+    expect(say(40_000)).toContain("This chat is too long to read in one go, so it’s read in about 12 parts. Every message of it is read.");
+    expect(say(40_000)).not.toContain("Claude plan");
+    expect(say(40_000, { local: true, long: { from: 4500, part: 4500 } }, true)).toContain("Together these chats are too long to read in one go, so they’re read in about 9 parts. Every message of them is read. That takes longer than a short chat and uses more of your Claude plan.");
+    for (const nothing of [say(20_000), say(40_000, { ai: false }), draw(<LongRead total={40_000} />)]) expect(nothing).toBe("");
+  });
+});
+
+describe("what a file seems to be missing", () => {
+  const gaps = (props: Partial<Parameters<typeof Gaps>[0]>) => draw(<Gaps source="whatsapp" {...props} />);
+  it("says what it is and how to get it", () => {
+    expect(gaps({})).toBe("");
+    expect(gaps({ cut: { why: "most", most: 40_000 } })).toContain("usually the latest 40,000 messages, and nothing before them. If you have an older export");
+    expect(gaps({ cut: { why: "most", most: 10_000 } })).toContain("export the chat again that way");
+    expect(gaps({ source: "instagram", cut: { why: "year" } })).toContain("All time");
+    expect(gaps({ source: "instagram", cut: { why: "part", file: "message_2.json" } })).toContain("<b>message_2.json</b> wasn’t there");
+    const holes = [2019, 2020, 2021, 2022, 2023].map((y): [number, number] => [Date.UTC(y, 0, 1), Date.UTC(y, 5, 1)]);
+    expect(gaps({ holes: holes.slice(0, 1) })).toContain("Nothing is here from 1 Jan 2019 to 1 Jun 2019.");
+    expect(gaps({ holes })).toContain("from 1 Jan 2021 to 1 Jun 2021, or from 2 other stretches");
+  });
+
+  it("is shown with what was found, before anything is sent", () => {
+    const at = (y: number) => ({ from: "Eli", at: Date.UTC(y, 0, 1), text: "hi", kind: "text" as const });
+    const parsed = { source: "whatsapp" as const, title: "Eli", me: undefined, messages: [at(2019), at(2024)] };
+    const held = (props: Partial<Parameters<typeof Held>[0]> = {}) => draw(<Held parsed={parsed} leftOut={[]} onMore={() => {}} {...props} />);
+    expect(held()).toContain("<b>2 messages</b>, 1 Jan 2019 to 1 Jan 2024");
+    expect(held()).toContain('class="text-btn">Add more of this chat');
+    expect(held({ parsed: { ...parsed, cut: { why: "most", most: 40_000 } } })).toContain('class="btn small">Add more of this chat');
+    expect(held({ leftOut: ["notes.txt"] })).toContain("No chat could be read in notes.txt, so that was left out.");
+    expect(held({ leftOut: ["a.txt", "b.txt"] })).toContain("in a.txt and b.txt, so those were left out");
+    expect(held({ onMore: undefined })).not.toContain("Add more of this chat");
+  });
+});
+
 describe("a question before a report", () => {
   const two = [
     { id: 0, name: "Nora", aliases: [] },
@@ -124,6 +216,16 @@ describe("the other pages, drawn on the server", () => {
     expect(draw(<Privacy features={features} />)).toContain("Your email address, if you leave one");
     expect(draw(<Privacy features={{ ...features, ai: false, mail: false }} />)).not.toContain("Your email address");
     expect(draw(<Faq features={features} />)).toContain("Every report is free and whole");
+  });
+
+  it("promise that all of a chat is read, and nowhere that it isn't", () => {
+    for (const f of [features, { ...features, mail: false, local: true }]) {
+      expect(draw(<Faq features={f} />)).toContain("Every message in the file is read");
+      expect(draw(<Privacy features={f} />)).toMatch(/A very long chat (is sent|goes) in several parts/);
+      expect(draw(<Privacy features={f} />)).toContain("never longer than the messages");
+      for (const page of [<Faq key="faq" features={f} />, <Privacy key="privacy" features={f} />]) expect(draw(page)).not.toMatch(/sent in part\b|don’t fit|liveliest/);
+    }
+    expect(draw(<Privacy features={{ ...features, ai: false }} />)).not.toContain("notes Claude takes");
   });
 
   it("say something else in the preview, which has no server", () => {

@@ -7,11 +7,12 @@ import { shortDate, thousands } from "../engine/stats";
 import { WRITERS, type WriterId } from "../engine/writers";
 import { Problem, type ChatDetail, type ChatSummary } from "../shared";
 import { AskField, type Given } from "./Asks";
-import { useBackend, wordsFor } from "./backend";
+import { useBackend, useMe, wordsFor } from "./backend";
 import { Busy, Stamp, Trouble } from "./bits";
 import { questionsFor } from "./Catalogue";
 import { useDraft, useSteps } from "./hooks";
 import { KIND_BIRDS } from "./Landing";
+import { LongRead } from "./LongRead";
 import { More } from "./More";
 import { useNav } from "./nav";
 import { PickLanguage, PickWriter, rememberLanguage, usualLanguage } from "./OrderFields";
@@ -33,6 +34,7 @@ export function NextScreen({ id, about, ask = "", writer: given, also = [] }: {
   also?: string[];
 }) {
   const backend = useBackend();
+  const { me } = useMe();
   const { go, Link } = useNav();
   const report = FOLLOW_UPS[about];
   const across = about === "across";
@@ -319,6 +321,7 @@ export function NextScreen({ id, about, ask = "", writer: given, also = [] }: {
               })}
               {chat.told.length > 0 && <Line name="From before">What you told earlier writers about this chat</Line>}
             </dl>
+            <LongRead total={reading.reduce((n, c) => n + c.total, 0)} several={across} features={me?.features} />
           </section>
           {trouble && <Trouble>{trouble}</Trouble>}
           <div className="next">

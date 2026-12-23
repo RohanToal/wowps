@@ -28,10 +28,24 @@ Every setting is optional and explained in [.env.example](.env.example). Copy it
 
 ## What it costs to run
 
-Claude is the only cost. Going by list prices, a report on a very long chat comes to about $0.70 and one on a short chat to about
-$0.20. Those are estimates and nobody has measured them yet. So that a busy day can't surprise you, the site stops at 40 written
-reports a day from one browser, 80 from one internet address and 200 in total. Change those with `LIMIT_PER_VISITOR`,
-`LIMIT_PER_ADDRESS` and `LIMIT_PER_DAY`. The limit per address is also how many chats can be sent from there in a day.
+Claude is the only cost, and it grows with the chat, because every message is read for every report. Going by list prices, and
+at about 25 tokens a message:
+
+| Messages in the chat | One report, about |
+| --- | --- |
+| 1,000 | $0.25 |
+| 5,000 | $0.70 |
+| 20,000 | $2.20 |
+| 40,000 | $6 |
+
+Those are estimates and nobody has measured them yet. Chats of more than about 20,000 messages are read in parts, and
+`READING_MODEL` sets who does that. With `READING_MODEL=claude-haiku-5-5` a report on 40,000 messages comes to about $1. It's still
+written by `REPORT_MODEL`, but from the notes of a smaller model, which may miss more.
+
+So that a busy day can't surprise you, the site stops at 40 written reports a day from one browser, 80 from one internet address
+and 200 in total. A very long chat counts as several towards that total, one for every 500,000 tokens. If the whole 200 went to
+chats like that, the day would cost about $600. Change the limits with `LIMIT_PER_VISITOR`, `LIMIT_PER_ADDRESS` and
+`LIMIT_PER_DAY`. The limit per address is also how many chats can be sent from there in a day.
 
 Reports are written by Claude Opus 5.6, which needs an organization with 30-day data retention. If yours has zero data
 retention, set `REPORT_MODEL=claude-opus-5-5`. When Claude declines a report, the API tries another Claude model before giving
@@ -40,12 +54,17 @@ up (`fallbacks` in `src/server/claude.ts`).
 ## How a report is made
 
 1. The browser opens the export, keeps the one chat you pick and leaves out all media. Only names, times and text are sent.
+   Several files of the same chat become one, and if a file looks cut short the app says so.
 2. The server stores the chat encrypted, answers at once and writes the report in the background. It saves as it goes, so you
    can close the page. If the server stops halfway, the report is picked up again the next time someone looks at it.
-3. Claude gets the chat with numbered messages, a table of numbers worked out by the app, your answers, and the last few
-   reports on the same chat, so a follow-up doesn't repeat them.
-4. It quotes by number. The app looks each number up and shows the real message, so a quote can't be made up. Charts come from
-   the app's own counts in the same way.
+3. Claude gets every message, numbered, with a table of numbers worked out by the app, your answers, and the last few reports on
+   the same chat, so a follow-up doesn't repeat them.
+4. A chat over `MAX_TRANSCRIPT_TOKENS` is divided into parts, each message in exactly one of them. Claude takes notes on every part
+   and marks what's worth quoting. The report is then written from all the notes, the marked passages and the latest messages.
+   Notes are saved after each part, so a report that was interrupted doesn't start over. If Claude declines to read a part, the
+   others are still read, and the report says which messages are missing from it.
+5. The writer quotes by number. The app looks each number up and shows the real message, so a quote can't be made up. Charts come
+   from the app's own counts in the same way.
 
 Someone who answers that they don't feel safe with the other person gets a plainer report with no jokes, and a link to
 helplines.
@@ -53,6 +72,7 @@ helplines.
 ## What is kept
 
 - Messages: encrypted, deleted 7 days after the last report, or after 48 hours if no report was ordered.
+- Notes on a very long chat: encrypted, deleted when the report is finished and never later than the messages.
 - Reports and answers: encrypted, kept until they're deleted.
 - One cookie, which is how a browser finds its own chats. No analytics.
 
@@ -77,11 +97,11 @@ can be read.
 npm ci && npm run build && npm start
 ```
 
-**Behind a proxy.** Use HTTPS, allow uploads of 25 MB, and have the proxy *replace* `X-Forwarded-For` with the visitor's address.
+**Behind a proxy.** Use HTTPS, allow uploads of 40 MB, and have the proxy *replace* `X-Forwarded-For` with the visitor's address.
 The limit per address relies on it. Caddy does so by default. For nginx:
 
 ```nginx
-client_max_body_size 25m;
+client_max_body_size 40m;
 proxy_set_header Host $host;
 proxy_set_header X-Forwarded-Proto $scheme;
 proxy_set_header X-Forwarded-For $remote_addr;
@@ -89,8 +109,9 @@ proxy_set_header X-Forwarded-For $remote_addr;
 
 **On a host that doesn't keep a process running**, such as Vercel. This should work but hasn't been tried. Set `DATABASE_URL` to
 a hosted libSQL database, `APP_SECRET`, and `CRON_SECRET`. Have something call `/api/tidy` every hour with the header
-`Authorization: Bearer <CRON_SECRET>`, because that's what deletes old messages. Functions need up to five minutes for a report.
-Vercel refuses uploads over 4.5 MB, which is a chat of very roughly 100,000 messages.
+`Authorization: Bearer <CRON_SECRET>`, because that's what deletes old messages. Functions need up to five minutes for a
+report. Reading a very long chat takes longer than that. It then goes on from the last saved part when someone looks at the
+report again. Vercel refuses uploads over 4.5 MB, which is a chat of very roughly 100,000 messages.
 
 ## The preview
 
@@ -130,6 +151,9 @@ The tests don't call Claude.
 ## Good to know
 
 - Voice notes, photos and calls aren't read. The writer is told they happened, and nothing about what was in them.
+- What an app leaves out of its export can't be read either. WhatsApp usually stops at the latest 40,000 messages, or 10,000 with
+  media. An older export of the same chat can be added to it.
+- One chat can have up to a million messages. A larger one is refused, and never cut without saying so.
 - The interface is in English. Chats can be in any language, and so can reports.
 - Export steps change when the apps do. They're in `src/ui/setup/guides.ts`.
 - The fonts are Caprasimo, Wix Madefor Text and Shantell Sans, all under the SIL Open Font License.
