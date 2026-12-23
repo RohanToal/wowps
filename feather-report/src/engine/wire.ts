@@ -1,3 +1,4 @@
+import { MOST_FILES } from "./files";
 import type { Chat, ChatKind, Cut, Hole, Message, MessageKind, ParsedChat, RawMessage, Source } from "./types";
 
 /** Chats travel as arrays without field names. It halves the size of a long one. */
@@ -52,16 +53,20 @@ function must(ok: unknown): asserts ok {
 const isName = (s: unknown): s is string => typeof s === "string" && s.length > 0 && s.length <= 200;
 const isTime = (at: unknown): at is number => Number.isFinite(at) && (at as number) > YEAR_2000 && (at as number) < YEAR_2100;
 
+const isCount = (n: unknown, most: number) => Number.isInteger(n) && (n as number) > 0 && (n as number) <= most;
+
 /** What is known to be missing. */
 function readGaps({ holes, cut }: Record<string, unknown>): { holes?: Hole[]; cut?: Cut } {
   must(holes === undefined || (Array.isArray(holes) && holes.length <= 100));
   for (const h of (holes as unknown[] | undefined) ?? []) must(Array.isArray(h) && h.length === 2 && h.every(isTime) && h[0] < h[1]);
   if (cut !== undefined) {
     must(cut && typeof cut === "object");
-    const { why, most, file } = cut as Record<string, unknown>;
-    if (why === "most") must(Number.isInteger(most) && (most as number) > 0 && (most as number) <= MOST_MESSAGES);
-    else if (why === "part") must(typeof file === "string" && /^message_\d{1,6}\.json$/.test(file));
-    else must(why === "year");
+    const { why, most, here, full } = cut as Record<string, unknown>;
+    if (why === "most") must(isCount(most, MOST_MESSAGES));
+    else if (why === "part") {
+      must(typeof full === "boolean" && Array.isArray(here) && here.length > 0 && here.length <= MOST_FILES);
+      for (const f of here) must(Array.isArray(f) && f.length === 3 && isCount(f[0], MOST_FILES) && isTime(f[1]) && isTime(f[2]) && f[1] <= f[2]);
+    } else must(why === "year");
   }
   return { ...(holes !== undefined && { holes: holes as Hole[] }), ...(cut !== undefined && { cut: cut as Cut }) };
 }

@@ -1,3 +1,4 @@
+import { startsEarlier } from "./files";
 import type { Material } from "./material";
 import { conversationsIn, countWords, DAY, duration, type Stats } from "./stats";
 import type { Chat, Message } from "./types";
@@ -23,7 +24,7 @@ export function findMoments(chat: Chat, stats: Stats, most = 9): Moment[] {
   const add = (from: number, to: number, score: number, note: string) => found.push({ from, to, score, note });
 
   const opening = messages.findIndex(readable);
-  if (!chat.cut && opening >= 0 && opening < 20) add(opening, Math.min(opening + 1, messages.length - 1), 9, "So this is how it started.");
+  if (!startsEarlier(chat.cut) && opening >= 0 && opening < 20) add(opening, Math.min(opening + 1, messages.length - 1), 9, "So this is how it started.");
 
   const { silence } = stats;
   if (silence && silence.days >= 3 && readable(messages[silence.id])) {

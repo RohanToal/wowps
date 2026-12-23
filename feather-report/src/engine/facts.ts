@@ -1,7 +1,21 @@
+import { missingFiles } from "./files";
 import { hanging, laughedAt, pairsIn } from "./finds";
 import type { Part } from "./material";
 import { countWords, duration, longDate, percent, shortDate, thousands, type Stats } from "./stats";
-import type { Chat } from "./types";
+import type { Chat, Cut } from "./types";
+
+/** Why this may not be the whole chat. */
+function notAll(cut: Cut): string {
+  if (cut.why === "part") {
+    const lost = [
+      missingFiles(cut)[0] === 1 && "the latest messages, so this isn't how things stand now",
+      cut.full && "the oldest, so don't call this the beginning",
+    ].filter(Boolean);
+    return `Some of this chat is missing: it came in several files, and not all of them were there.${lost.length ? ` That includes ${lost.join(", and ")}.` : ""}`;
+  }
+  const why = cut.why === "most" ? `An export only holds the latest ${thousands(cut.most)} or so` : "The export covers exactly one year";
+  return `The chat may well be older than its first message here. ${why}, so don't call this the beginning.`;
+}
 
 /**
  * The counts, in plain words. The writer is given these so it never has to count for itself,
@@ -20,15 +34,7 @@ export function facts(chat: Chat, stats: Stats, from = 0): string[] {
       `Longest silence: ${stats.silence.days} days, ${shortDate(stats.silence.from)} to ${shortDate(stats.silence.to)}. ${name(stats.silence.brokenBy)} broke it with ${number(stats.silence.id)}.`,
     );
   }
-  if (chat.cut) {
-    out.push(
-      chat.cut.why === "part"
-        ? "Some of this chat is missing: it came in several files, and one of them wasn't there."
-        : `The chat may well be older than its first message here. ${
-            chat.cut.why === "most" ? `An export only holds the latest ${thousands(chat.cut.most)} or so` : "The export covers exactly one year"
-          }, so don't call this the beginning.`,
-    );
-  }
+  if (chat.cut) out.push(notAll(chat.cut));
   for (const [a, b] of chat.holes ?? []) {
     out.push(`There are messages missing between ${shortDate(a)} and ${shortDate(b)}. That was no silence: nobody has a copy of that part.`);
   }

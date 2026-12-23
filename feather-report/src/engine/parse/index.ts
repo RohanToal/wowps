@@ -1,5 +1,6 @@
+import { coversOneYear, filesOf, holesBetween, missingFiles, MOST_FILES, type Files } from "../files";
 import { holesLeft, joinUp } from "../join";
-import type { Hole, ParsedChat, RawMessage } from "../types";
+import type { ParsedChat, RawMessage } from "../types";
 import { MOST_MESSAGES } from "../wire";
 import { ImportError } from "./errors";
 import {
@@ -26,7 +27,6 @@ export const MIN_MESSAGES = 30;
 const MOST_TEXT = 500_000_000;
 /** Longer messages are cut into several, so that each fits in a request. */
 const LONGEST = 30_000;
-const DAY = 86_400_000;
 
 /** A folder somebody dropped here: an export that has been unpacked already, by them or by their browser. */
 export interface Folder {
@@ -189,26 +189,19 @@ async function lookInFolder(folder: string, entries: ZipEntry[], found: Found): 
 /** Instagram and Messenger start another file after this many messages. The first file holds the latest. */
 const PER_FILE = 10_000;
 
-/** Without being told otherwise, Instagram and Facebook export the last year and nothing before it. */
-const coversOneYear = (from: number, to: number) => Math.abs(to - from - 361 * DAY) <= 11 * DAY;
-
 /** Puts the files of one conversation together, and notices when they aren't all there. */
 function assembled(files: { number: number; thread: MetaThread }[], path: string): ParsedChat {
   const parts = [...files].sort((a, b) => a.number - b.number);
   const threads = parts.map((p) => p.thread);
   const chat = parseMeta(threads, metaSource(threads, path));
 
-  const numbers = new Set(parts.map((p) => p.number));
-  const last = parts[parts.length - 1];
-  let missing = 1;
-  while (numbers.has(missing)) missing++;
-  if (missing > last.number && (last.thread.messages?.length ?? 0) < PER_FILE) return chat;
-
-  const holes = parts.flatMap(({ number, thread }, i): Hole[] => {
-    const newer = parts[i - 1];
-    return newer && number > newer.number + 1 ? [[spanOf(thread)[1], spanOf(newer.thread)[0]]] : [];
+  const here = parts.flatMap(({ number, thread }): Files["here"] => {
+    const span = number <= MOST_FILES ? spanOf(thread) : null;
+    return span ? [[number, ...span]] : [];
   });
-  return { ...chat, holes: holesLeft(holes, chat.messages, 0), cut: { why: "part", file: `message_${missing}.json` } };
+  if (!here.length) return chat;
+  const cut = filesOf(here, threads.every((t) => (t.messages?.length ?? 0) >= PER_FILE));
+  return missingFiles(cut).length ? { ...chat, cut, holes: holesLeft(holesBetween(cut), chat.messages) } : chat;
 }
 
 function looseThreads(files: Found["loose"]): ParsedChat[] {

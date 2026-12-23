@@ -4,9 +4,12 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { checked, ImportError, openExport } from "@/engine/parse";
+import { missingFiles } from "@/engine/files";
+import { join as joinChats, mix } from "@/engine/join";
 import { textFromArchive } from "@/engine/parse/imessage";
 import { fixMojibake } from "@/engine/parse/meta";
-import { grow, listPeople } from "@/engine/people";
+import { addMore, buildChat, grow, listPeople } from "@/engine/people";
+import type { Cut, ParsedChat } from "@/engine/types";
 import { repeat, utc, zip } from "./helpers";
 
 const file = (text: string, name: string) => new File([text], name);
@@ -185,20 +188,117 @@ describe("a chat that may not be all there", () => {
     expect(await cut(lines(40_000, withPhotos))).toBeUndefined();
   });
 
+  const lacks = (c: Cut | undefined) => (c?.why === "part" ? missingFiles(c) : c);
+
   it("is a file that has others next to it", async () => {
-    const part = (n: number, count: number, older: number) => file(thread("Zoë", count, older), `message_${n}.json`);
+    const part = (n: number, count: number, older: number, name = `message_${n}.json`) => file(thread("Zoë", count, older), name);
     const one = part(1, 10_000, 0);
-    expect(await cut(one)).toEqual({ why: "part", file: "message_2.json" });
+    expect(lacks(await cut(one))).toEqual([2]);
     const gap = await openChat(one, part(3, 200, 20_000));
-    expect(gap.cut).toEqual({ why: "part", file: "message_2.json" });
+    expect(lacks(gap.cut)).toEqual([2]);
     // What was in there is missing. It was no silence.
     expect(gap.holes).toEqual([[gap.messages[199].at, gap.messages[200].at]]);
     expect(gap.holes![0][1] - gap.holes![0][0]).toBe((20_000 - 9_999) * 60_000);
-    expect(await cut(part(2, 300, 10_000))).toEqual({ why: "part", file: "message_1.json" });
+    expect(lacks(await cut(part(2, 300, 10_000)))).toEqual([1]);
+    expect(lacks(await cut(part(2, 10_000, 10_000)))).toEqual([1, 3]);
     const whole = await openChat(part(2, 500, 10_000), one);
     expect(whole.messages).toHaveLength(10_500);
     expect(whole.cut).toBeUndefined();
     expect(await cut(part(1, 300, 0))).toBeUndefined();
+    // A name that somebody else made up.
+    expect(await cut(part(1, 300, 0, "message_1767600000000.json"))).toBeUndefined();
+    expect(await cut(one, file(JSON.stringify({ participants: [{ name: "Eli" }], messages: [], title: "Zoë", thread_path: "inbox/zo_1" }), "message_2.json"))).toBeUndefined();
+  });
+
+  describe("comes in files that are added one by one", () => {
+    // A busy chat: seven messages a minute at times, and hardly two the same. Four files, and the last is short.
+    const total = 30_400;
+    const said = (i: number) => (i % 5 ? `${"what a day it was when".split(" ")[i % 6 % 5]} number ${i} was sent to you` : ["ok", "haha", "no"][i % 3]);
+    const at = (i: number) => 1_767_600_000_000 - Math.floor(i / 7) * 60_000 - (i % 7) * 1_700;
+    const busy = (n: number, title = "Zoë") => {
+      const from = (n - 1) * 10_000;
+      const messages = Array.from({ length: Math.min(10_000, total - from) }, (_, k) => ({ sender_name: (from + k) % 3 ? "Eli" : soup("Zoë"), timestamp_ms: at(from + k), content: soup(said(from + k)) }));
+      return file(JSON.stringify({ participants: [{ name: soup("Zoë") }, { name: "Eli" }], title: soup(title), thread_path: `inbox/${title.length}_1`, messages }), `message_${n}.json`);
+    };
+    const texts = (c: { messages: { text: string }[] }) => c.messages.map((m) => m.text);
+    const everything = Array.from({ length: total }, (_, k) => said(total - 1 - k));
+    let whole: ParsedChat;
+    const steps = async (...picks: number[][]) => {
+      const lacking: unknown[] = [];
+      let chat: ParsedChat | null = null;
+      for (const pick of picks) {
+        const next = await openChat(...pick.map((n) => busy(n)));
+        chat = chat ? joinChats(chat, next) : next;
+        if (!chat) throw new Error("taken for a different chat");
+        lacking.push(lacks(chat.cut));
+      }
+      return { chat: chat!, lacking };
+    };
+    beforeAll(async () => {
+      whole = await openChat(...[4, 2, 1, 3].map((n) => busy(n)));
+    });
+
+    it("is whole when all of them are picked at once", () => {
+      expect(texts(whole)).toEqual(everything);
+      expect(whole).not.toHaveProperty("cut");
+      expect(whole).not.toHaveProperty("holes");
+    });
+
+    it("becomes whole in any order, and says each time what is still missing", async () => {
+      for (const [picks, lacking] of [
+        [[[1], [2], [3], [4]], [[2], [3], [4], undefined]],
+        [[[1, 4], [3], [2]], [[2, 3], [2], undefined]],
+        [[[1, 4], [2, 3]], [[2, 3], undefined]],
+        [[[1, 3], [2, 4]], [[2, 4], undefined]],
+        [[[4], [2], [1], [3]], [[1, 2, 3], [1, 3], [3], undefined]],
+        [[[2, 3, 4], [1, 2]], [[1], undefined]],
+      ] as [number[][], unknown[]][]) {
+        const done = await steps(...picks);
+        expect(done.lacking).toEqual(lacking);
+        expect(texts(done.chat)).toEqual(everything);
+        expect(done.chat.messages).toEqual(whole.messages);
+        expect(done.chat.holes).toBeUndefined();
+      }
+    });
+
+    it("has a hole where a file is missing, however short that is", async () => {
+      const { chat } = await steps([1, 4], [3]);
+      const ends = [chat.messages.length - 10_001, chat.messages.length - 10_000].map((i) => chat.messages[i].at);
+      expect(chat.holes).toEqual([ends]);
+      expect(ends[1] - ends[0]).toBeLessThan(2 * 86_400_000);
+    });
+
+    it("becomes whole after it has been saved, under the names they gave", async () => {
+      const { chat } = await steps([1, 4]);
+      const people = listPeople(chat).map((p) => (p.name === "Eli" ? { ...p, name: "Elias" } : p));
+      const grown = addMore(buildChat(chat, people, people[0], "friend"), await openChat(busy(3), busy(2)))!;
+      expect(grown).toMatchObject({ added: 20_000, strangers: [] });
+      expect(texts(grown.chat)).toEqual(everything);
+      expect([grown.chat.cut, grown.chat.holes]).toEqual([undefined, undefined]);
+    });
+
+    it("isn't made whole by the files of another chat", async () => {
+      const { chat } = await steps([1, 4]);
+      const other = await openChat(busy(2, "Zoë at work"), busy(3, "Zoë at work"));
+      expect(lacks(mix(chat, other).cut)).toEqual([2, 3]);
+    });
+  });
+
+  it("keeps what was sent twice in one second, and drops what is in two exports", async () => {
+    const twice = (extra: number) =>
+      JSON.stringify({
+        participants: [{ name: "Zoe" }, { name: "Eli" }],
+        title: "Zoe",
+        messages: Array.from({ length: 40 + extra }, (_, i) => ({ sender_name: i % 4 < 2 ? "Eli" : "Zoe", timestamp_ms: 1_767_600_000_000 - Math.floor(i / 2) * 60_000 - (i % 2) * 300, content: i % 8 < 2 ? "haha" : `${i}` })),
+      });
+    const once = await openChat(file(twice(0), "message_1.json"));
+    expect(once.messages).toHaveLength(40);
+    expect(once.messages.filter((m) => m.text === "haha")).toHaveLength(10);
+    expect(once.messages.slice(-4).map((m) => m.text)).toEqual(["3", "2", "haha", "haha"]);
+    const base = "messages/inbox/zoe_1/message_1.json";
+    const opened = await openExport([zip({ [base]: twice(0), "messages/inbox/x_2/message_1.json": thread("X", 40) }), zip({ [base]: twice(10) })]);
+    if (opened.type !== "choose") throw new Error("expected a list");
+    expect(opened.conversations.map((c) => c.count)).toEqual([50, 40]);
   });
 
   it("can be completed with a file that is too short to be a chat of its own", async () => {

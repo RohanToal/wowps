@@ -17,6 +17,7 @@ export function Held({ parsed: { source, messages, cut, holes }, leftOut, onMore
   /** Names of files that were picked as well and couldn't be used. */
   leftOut: string[];
   onMore?: () => void;
+  /** What they have added already. */
   children?: ReactNode;
 }) {
   const [from, to] = [messages[0], messages[messages.length - 1]].map((m) => shortDate(m.at));
@@ -27,14 +28,14 @@ export function Held({ parsed: { source, messages, cut, holes }, leftOut, onMore
         {from === to ? ` from ${from}` : `, ${from} to ${to}`}
       </p>
       {children}
-      <Gaps source={source} cut={cut} holes={holes} />
+      <Gaps source={source} total={messages.length} cut={cut} holes={holes} />
       {leftOut.length > 0 && (
         <p>
           No chat could be read in {listNames(leftOut)}, so {leftOut.length === 1 ? "that was" : "those were"} left out.
         </p>
       )}
       {onMore && (
-        <button type="button" className={cut || holes ? "btn small" : "text-btn"} onClick={onMore}>
+        <button type="button" className={(cut || holes) && !children ? "btn small" : "text-btn"} onClick={onMore}>
           Add more of this chat
         </button>
       )}

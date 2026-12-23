@@ -212,7 +212,11 @@ function HowFar({ view }: { view: ReportView }) {
       <p>
         <b>{all ? `All ${thousands(total)} messages have been read` : `${thousands(read)} of ${thousands(total)} messages read`}</b>
         {/* Several chats are read one after another, so a date would jump back. */}
-        {!all && until > 0 && !view.chats.length && `, up to ${shortDate(until)}`}
+        {!all && until > 0 && !view.chats.length && (
+          <>
+            , <span className="unbroken">up to {shortDate(until)}</span>
+          </>
+        )}
       </p>
       {!all && <p className="small">That’s too much to read in one go, so it’s read in parts from beginning to end. Nothing is skipped.</p>}
     </div>
@@ -336,7 +340,13 @@ function NotAllOfIt({ view }: { view: ReportView }) {
       )}
       {!view.chatGone && (
         <>
-          <LongRead total={view.messageCount} several={view.chats.length > 0} features={me?.features} />
+          {read ? (
+            <p>
+              A second try sometimes goes differently. It reads all of the chat again{me?.features.local && ", and uses as much of your Claude plan as the first time"}.
+            </p>
+          ) : (
+            <LongRead total={view.messageCount} several={view.chats.length > 0} features={me?.features} />
+          )}
           {trouble && <Trouble>{trouble}</Trouble>}
           <p className="actions">
             <button type="button" className="btn small" disabled={asking} onClick={() => void again()}>

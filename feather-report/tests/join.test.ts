@@ -211,9 +211,15 @@ describe("an export that says it isn't everything", () => {
     const notes = (c: typeof whole) => findMoments(c, measure(c), 20).map((m) => m.note);
     expect(notes(whole)).toContain("So this is how it started.");
     expect(notes(part)).not.toContain("So this is how it started.");
-    for (const cut of [{ why: "year" }, { why: "part", file: "message_2.json" }] as Cut[]) {
-      expect(facts(built(chat(all, { cut })), measure(whole)).length).toBe(facts(whole, measure(whole)).length + 1);
-    }
+    const said = (cut: Cut) => facts(built(chat(all, { cut })), measure(whole)).find((f) => !facts(whole, measure(whole)).includes(f));
+    expect(said({ why: "year" })).toContain("exactly one year");
+    const span: [number, number] = [all[0].at, all[5999].at];
+    expect(said({ why: "part", here: [[1, ...span], [3, ...span]], full: false })).toMatch(/not all of them were there\.$/);
+    expect(said({ why: "part", here: [[2, ...span]], full: true })).toContain("That includes the latest messages, so this isn't how things stand now, and the oldest, so don't call this the beginning.");
+    // The beginning is here when only something in the middle is missing.
+    const middle = built(chat(all, { cut: { why: "part", here: [[1, ...span], [3, ...span]], full: false } }));
+    expect(notes(middle)).toContain("So this is how it started.");
+    expect(transcript(middle)).toBe(transcript(whole));
   });
 
   it("stops saying so once an older export is added", () => {
@@ -227,14 +233,16 @@ describe("an export that says it isn't everything", () => {
 
   it("arrives with what it says", () => {
     const sent = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
-    for (const cut of [most, { why: "year" }, { why: "part", file: "message_12.json" }] as Cut[]) {
+    for (const cut of [most, { why: "year" }, { why: "part", here: [[12, all[0].at, all[5999].at]], full: true }] as Cut[]) {
       const holes: [number, number][] = [[all[10].at, all[11].at]];
       expect(unpack(sent(pack(built(chat(all, { cut, holes })))))).toMatchObject({ cut, holes });
       expect(unpackMore(sent(packMore(chat(all, { cut, holes }))))).toMatchObject({ cut, holes, title: "Eli" });
     }
     const packed = pack(built(chat(all)));
     expect(unpack(sent(packed))).not.toHaveProperty("cut");
-    for (const cut of [null, "year", { why: "because" }, { why: "most", most: "all" }, { why: "part", file: "../../etc/passwd" }]) {
+    const file = [1, all[0].at, all[9].at];
+    const odd = [[], [[2_000_000_000, ...file.slice(1)]], [["../../etc/passwd", ...file.slice(1)]], [[1, file[2], file[1]]], [[1]]].map((here) => ({ why: "part", here, full: true }));
+    for (const cut of [null, "year", { why: "because" }, { why: "most", most: "all" }, { why: "part" }, { why: "part", here: [file] }, ...odd]) {
       expect(() => unpack(sent({ ...packed, cut }))).toThrow();
     }
   });

@@ -179,7 +179,8 @@ export function Faq({ features: f }: { features: Features }) {
         {f.ai && (
           <p>
             Years of messages are too much to read in one go. Those are read in parts, from beginning to end, with notes on each part. The report is
-            written from all the notes, the messages that stood out and the latest ones. That takes longer, and you can see how far he’s got.
+            written from all the notes, the messages that stood out and the latest ones. That takes longer, and you can see how far he’s got. If Claude
+            declines to read one of the parts, the report says which.
           </p>
         )}
         <p>Photos, videos, voice notes and calls aren’t in the text, so he only knows that they were there.</p>

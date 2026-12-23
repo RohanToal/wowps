@@ -1,4 +1,5 @@
-import type { Hole, ParsedChat, RawMessage } from "./types";
+import { bothFiles, coversOneYear, holesBetween, missingFiles } from "./files";
+import type { Cut, Hole, ParsedChat, RawMessage } from "./types";
 
 /** Puts exports of one chat together: an older one with a newer one, or one that came in several files. */
 
@@ -49,7 +50,8 @@ function translate(chat: ParsedChat, other: ParsedChat): ParsedChat | null {
     if (!m || same === null) continue;
     while (k + 1 < chat.messages.length && chat.messages[k + 1].at <= m.at) k++;
     // Where this one has nothing at all, it proves nothing that the message isn't here.
-    const covered = m.at - chat.messages[k].at < DAY || (chat.messages[k + 1]?.at ?? Infinity) - m.at < DAY;
+    const hole = chat.holes?.some(([a, b]) => m.at > a && m.at < b);
+    const covered = !hole && (m.at - chat.messages[k].at < DAY || (chat.messages[k + 1]?.at ?? Infinity) - m.at < DAY);
     if (m.at >= from && m.at <= to && covered) tested++;
     if (!same) continue;
     found++;
@@ -88,6 +90,7 @@ function translate(chat: ParsedChat, other: ParsedChat): ParsedChat | null {
     ...other,
     me: other.me && named(other.me),
     holes: other.holes?.map(([a, b]): Hole => [a + travelled, b + travelled]),
+    cut: other.cut?.why === "part" ? { ...other.cut, here: other.cut.here.map(([n, a, b]) => [n, a + travelled, b + travelled]) } : other.cut,
     messages: other.messages.map((m) => ({ ...m, at: m.at + travelled, from: named(m.from) })),
   };
 }
@@ -95,15 +98,30 @@ function translate(chat: ParsedChat, other: ParsedChat): ParsedChat | null {
 /** The same message can look different in another export: with or without its seconds, and "media" for a photo. */
 const alike = (a: RawMessage, b: RawMessage) => a.text === b.text && (a.kind === "text") === (b.kind === "text");
 
+/** The positions of the messages that come right after a hole. */
+function afterHoles({ messages, holes = [] }: ParsedChat): Set<number> {
+  const found = new Set<number>();
+  let i = 1;
+  for (const [a, b] of [...holes].sort((x, y) => x[0] - y[0])) {
+    while (i < messages.length && messages[i].at <= a) i++;
+    if (i < messages.length && messages[i - 1].at <= a && messages[i].at >= b) found.add(i);
+  }
+  return found;
+}
+
 /**
- * What the other export has from before this one begins, from after it ends, and from long stretches
- * where this one has nothing. In between, this one is taken at its word: a message that looks
- * different there has been edited or deleted since.
+ * What the other export has from before this one begins, from after it ends, from its holes, and from
+ * long stretches where this one has nothing. Everywhere else, this one is taken at its word: a message
+ * that looks different there has been edited or deleted since.
  */
-function missing({ messages: here }: ParsedChat, { messages: theirs }: ParsedChat): RawMessage[] {
+function missing(chat: ParsedChat, { messages: theirs }: ParsedChat): RawMessage[] {
+  const here = chat.messages;
   const minutes = here.map((m) => minute(m.at));
-  // An export can begin or end in the middle of a minute.
-  const edges = new Map([minutes[0], minutes[minutes.length - 1]].map((edge) => [edge, here.filter((_, i) => minutes[i] === edge)]));
+  const holes = afterHoles(chat);
+  // An export can begin or end in the middle of a minute, and so can a hole.
+  const edges = new Map<number, RawMessage[]>();
+  for (const i of [0, here.length - 1, ...[...holes].flatMap((after) => [after - 1, after])]) edges.set(minutes[i], []);
+  here.forEach((m, i) => edges.get(minutes[i])?.push(m));
   const out: RawMessage[] = [];
   let i = 0;
   let k = 0;
@@ -121,38 +139,57 @@ function missing({ messages: here }: ParsedChat, { messages: theirs }: ParsedCha
     let end = k;
     while (end < theirs.length && (i === here.length || minute(theirs[end].at) < minutes[i])) end++;
     const run = theirs.slice(k, end);
-    if (i === 0 || i === here.length || run.some((m) => m.at - here[i - 1].at > DAY && here[i].at - m.at > DAY)) for (const m of run) out.push(m);
+    const open = i === 0 || i === here.length || holes.has(i) || run.some((m) => m.at - here[i - 1].at > DAY && here[i].at - m.at > DAY);
+    if (open) for (const m of run) out.push(m);
     k = end;
   }
   return out;
 }
 
+const long = ([a, b]: Hole) => b - a > HOLE;
+
 /** What is left of these holes once some messages from inside them have turned up. Undefined when that's nothing. */
-export function holesLeft(holes: Hole[], messages: RawMessage[], least = HOLE): Hole[] | undefined {
+export function holesLeft(holes: Hole[], messages: RawMessage[]): Hole[] | undefined {
   const left = holes
-    .flatMap(([a, b]): Hole[] => {
-      const inside = messages.filter((m) => m.at > a && m.at < b);
-      return inside.length ? [[a, inside[0].at], [inside[inside.length - 1].at, b]] : [[a, b]];
+    .flatMap((hole): Hole[] => {
+      const inside = messages.filter((m) => m.at > hole[0] && m.at < hole[1]);
+      return inside.length ? [[hole[0], inside[0].at] as Hole, [inside[inside.length - 1].at, hole[1]] as Hole].filter(long) : [hole];
     })
-    .filter(([a, b]) => b - a > least)
-    .sort((a, b) => a[0] - b[0]);
+    .sort((x, y) => x[0] - y[0] || x[1] - y[1])
+    .filter(([a, b], i, all) => !i || a !== all[i - 1][0] || b !== all[i - 1][1]);
   return left.length ? left : undefined;
+}
+
+/** The holes that aren't there because of a missing file. */
+function otherHoles({ holes = [], cut }: ParsedChat): Hole[] {
+  const known = cut?.why === "part" ? holesBetween(cut) : [];
+  return holes.filter(([a, b]) => !known.some(([from, to]) => a === from && b === to));
+}
+
+/** What two exports of one chat say about what isn't here, now that they are together. */
+function gaps(chat: ParsedChat, other: ParsedChat, messages: RawMessage[]): { holes?: Hole[]; cut?: Cut } {
+  // Files with numbers know what is missing between them.
+  const files = bothFiles(chat.cut, other.cut);
+  if (files) {
+    const year = coversOneYear(messages[0].at, messages[messages.length - 1].at);
+    return {
+      holes: holesLeft([...otherHoles(chat), ...otherHoles(other), ...holesBetween(files)], messages),
+      cut: missingFiles(files).length ? files : year ? { why: "year" } : undefined,
+    };
+  }
+  const between: Hole = first(other) > last(chat) ? [last(chat), first(other)] : [last(other), first(chat)];
+  const starts = minute(first(other)) - minute(first(chat));
+  return {
+    holes: holesLeft([...(chat.holes ?? []), ...(other.holes ?? []), ...[between].filter(long)], messages),
+    // Only the oldest export can say whether something came before it.
+    cut: starts < 0 ? other.cut : starts > 0 ? chat.cut : chat.cut && other.cut,
+  };
 }
 
 function together(chat: ParsedChat, other: ParsedChat, extra: RawMessage[]): ParsedChat {
   const end = last(chat);
   const messages = [...extra.filter((m) => m.at < end), ...chat.messages, ...extra.filter((m) => m.at >= end)].sort((a, b) => a.at - b.at);
-  const between: Hole = first(other) > end ? [end, first(other)] : [last(other), first(chat)];
-  const starts = minute(first(other)) - minute(first(chat));
-  return {
-    ...chat,
-    title: chat.title ?? other.title,
-    me: chat.me ?? other.me,
-    messages,
-    holes: holesLeft([...(chat.holes ?? []), ...(other.holes ?? []), between], messages),
-    // Only the oldest export can say whether something came before it.
-    cut: starts < 0 ? other.cut : starts > 0 ? chat.cut : chat.cut && other.cut,
-  };
+  return { ...chat, title: chat.title ?? other.title, me: chat.me ?? other.me, messages, ...gaps(chat, other, messages) };
 }
 
 /** Adds what is only in the other export. Null when that one is a different chat. */
@@ -165,7 +202,8 @@ export function join(chat: ParsedChat, other: ParsedChat): ParsedChat | null {
 /** Puts two different conversations into one, for somebody who writes from two numbers. */
 export function mix(chat: ParsedChat, other: ParsedChat): ParsedChat {
   const [a, b] = [inOrder(chat), inOrder(other)];
-  return { ...together(a, b, b.messages), holes: a.holes };
+  // What one of them lacks isn't in the other.
+  return { ...together(a, b, b.messages), holes: a.holes, cut: a.cut ?? b.cut };
 }
 
 /** Sorts a pile of exports into chats, each as complete as they make it. */

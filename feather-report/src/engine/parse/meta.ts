@@ -83,15 +83,21 @@ function kindOf(m: MetaMessage): MessageKind {
 }
 
 /** When the first and the last message of a file were sent. */
-export function spanOf({ messages = [] }: MetaThread): [from: number, to: number] {
-  const times = messages.flatMap((m) => m.timestamp_ms ?? m.timestamp ?? []);
-  return [wallClock(times.reduce((a, b) => Math.min(a, b), Infinity)), wallClock(times.reduce((a, b) => Math.max(a, b), 0))];
+export function spanOf({ messages = [] }: MetaThread): [from: number, to: number] | null {
+  const times = messages.flatMap((m) => m.timestamp_ms ?? m.timestamp ?? []).filter((t) => t > 0);
+  return times.length ? [wallClock(times.reduce((a, b) => Math.min(a, b))), wallClock(times.reduce((a, b) => Math.max(a, b)))] : null;
+}
+
+interface Found extends RawMessage {
+  /** To the millisecond. */
+  exact: number;
+  file: number;
 }
 
 /** One conversation can be split over message_1.json, message_2.json and so on. */
 export function parseMeta(parts: MetaThread[], source: Extract<Source, "instagram" | "messenger">): ParsedChat {
-  const messages: RawMessage[] = [];
-  for (const part of parts) {
+  const found: Found[] = [];
+  parts.forEach((part, file) => {
     for (const m of part.messages ?? []) {
       const from = fixMojibake(m.sender_name ?? m.senderName ?? "").trim();
       const at = m.timestamp_ms ?? m.timestamp;
@@ -109,21 +115,27 @@ export function parseMeta(parts: MetaThread[], source: Extract<Source, "instagra
       }
       if (kind === "call" || kind === "missed" || kind === "deleted") text = "";
       if (kind === "text" && !text) continue;
-      messages.push({ at: wallClock(at), from, text, kind });
+      found.push({ at: wallClock(at), from, text, kind, exact: at, file });
     }
-  }
-  messages.sort((a, b) => a.at - b.at);
+  });
+  found.sort((a, b) => a.at - b.at || a.exact - b.exact);
   const head = parts[0];
   const title = fixMojibake(head?.title ?? head?.threadName ?? "").trim() || null;
-  return { source, title, messages: once(messages) };
+  return { source, title, messages: once(found).map(({ at, from, text, kind }) => ({ at, from, text, kind })) };
 }
 
-/** Two exports of the same account have a lot in common. Their times are exact, so the same message is easy to tell. */
-function once(messages: RawMessage[]): RawMessage[] {
+/**
+ * Two exports of the same account have a lot in common. Their times are exact, so a message that is in
+ * both is easy to tell. When the same words are twice in one file, they were sent twice.
+ */
+function once(found: Found[]): Found[] {
   let start = 0; // where the messages of this very moment begin
-  return messages.filter((m, i) => {
-    if (m.at !== messages[start].at) start = i;
-    for (let k = start; k < i; k++) if (messages[k].from === m.from && messages[k].text === m.text && messages[k].kind === m.kind) return false;
+  return found.filter((m, i) => {
+    if (m.exact !== found[start].exact) start = i;
+    for (let k = start; k < i; k++) {
+      const other = found[k];
+      if (other.file !== m.file && other.from === m.from && other.text === m.text && other.kind === m.kind) return false;
+    }
     return true;
   });
 }

@@ -29,7 +29,7 @@ export function More({ chat, onAdded }: { chat: ChatDetail; onAdded: () => Promi
 
   return (
     <div className="adding">
-      <Gaps source={chat.source} cut={chat.cut} holes={chat.holes} />
+      <Gaps source={chat.source} total={chat.total} cut={chat.cut} holes={chat.holes} />
       <AnotherExport title={chat.title} onFound={add} />
       {added && (
         <p className="added" role="status">

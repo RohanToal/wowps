@@ -103,7 +103,7 @@ describe("how much of a chat was read", () => {
   it("shows how far the reading of a long chat has got", () => {
     const html = report({ ...long, progress: { read: 12_400, until: march } });
     expect(html).toContain('<progress value="12400" max="48213"');
-    expect(html).toContain("12,400 of 48,213 messages read</b>, up to 3 Mar 2023");
+    expect(html).toContain('12,400 of 48,213 messages read</b>, <span class="unbroken">up to 3 Mar 2023</span>');
     expect(html).toContain("Nothing is skipped");
     expect(html).toContain("Frank is reading");
     // One chat after another has no single date to have got to.
@@ -160,13 +160,18 @@ describe("how much of a chat was read", () => {
 });
 
 describe("what a file seems to be missing", () => {
-  const gaps = (props: Partial<Parameters<typeof Gaps>[0]>) => draw(<Gaps source="whatsapp" {...props} />);
+  const gaps = (props: Partial<Parameters<typeof Gaps>[0]>) => draw(<Gaps source="whatsapp" total={40_000} {...props} />);
   it("says what it is and how to get it", () => {
     expect(gaps({})).toBe("");
     expect(gaps({ cut: { why: "most", most: 40_000 } })).toContain("usually the latest 40,000 messages, and nothing before them. If you have an older export");
-    expect(gaps({ cut: { why: "most", most: 10_000 } })).toContain("export the chat again that way");
+    expect(gaps({ total: 70_000, cut: { why: "most", most: 40_000 } })).toContain("If you have an even older one, add that too.");
+    expect(gaps({ total: 9990, cut: { why: "most", most: 10_000 } })).toContain("export the chat again that way");
     expect(gaps({ source: "instagram", cut: { why: "year" } })).toContain("All time");
-    expect(gaps({ source: "instagram", cut: { why: "part", file: "message_2.json" } })).toContain("<b>message_2.json</b> wasn’t there");
+    const files = (here: number[], full = false) => gaps({ source: "instagram", cut: { why: "part", here: here.map((n) => [n, 1, 2]), full } });
+    expect(files([1, 3])).toContain("<b>message_2.json</b> wasn’t there");
+    expect(files([1], true)).toContain("<b>message_2.json</b> wasn’t there");
+    expect(files([2, 4])).toContain("these weren’t there: <b>message_1.json</b> and <b>message_3.json</b>. Add them");
+    expect(files([1, 9])).toContain("<b>message_2.json</b>, <b>message_3.json</b>, <b>message_4.json</b>, <b>message_5.json</b> and 3 more. Add them");
     const holes = [2019, 2020, 2021, 2022, 2023].map((y): [number, number] => [Date.UTC(y, 0, 1), Date.UTC(y, 5, 1)]);
     expect(gaps({ holes: holes.slice(0, 1) })).toContain("Nothing is here from 1 Jan 2019 to 1 Jun 2019.");
     expect(gaps({ holes })).toContain("from 1 Jan 2021 to 1 Jun 2021, or from 2 other stretches");

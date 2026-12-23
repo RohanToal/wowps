@@ -56,8 +56,11 @@ export type Hole = [from: number, to: number];
 export type Cut =
   /** The app stops exporting at about this many messages. */
   | { why: "most"; most: number }
-  /** The chat is split over several files, and this one wasn't there. */
-  | { why: "part"; file: string }
+  /**
+   * The chat is split over several files, and only these are here: their numbers, and when the first and the last
+   * message in each were sent. The last file of a chat is never full, so when all of these are, others follow.
+   */
+  | { why: "part"; here: [number: number, from: number, to: number][]; full: boolean }
   /** It covers one year, which is all that is exported unless you ask for more. */
   | { why: "year" };
 
