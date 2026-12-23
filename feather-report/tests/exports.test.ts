@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { checked, ImportError, openExport } from "@/engine/parse";
 import { textFromArchive } from "@/engine/parse/imessage";
 import { fixMojibake } from "@/engine/parse/meta";
+import { grow, listPeople } from "@/engine/people";
 import { repeat, utc, zip } from "./helpers";
 
 const file = (text: string, name: string) => new File([text], name);
@@ -26,6 +27,19 @@ const problem = async (...files: File[]) => {
 const whatsapp = repeat(["05/01/2026, 14:06 - Nora: hi", "05/01/2026, 14:07 - Eli: hey"], 20);
 const soup = (s: string) => Buffer.from(s, "utf8").toString("latin1");
 
+/** A conversation as Instagram writes it, latest message first. */
+const thread = (title: string, n: number, older = 0) =>
+  JSON.stringify({
+    participants: [{ name: soup("Zoë") }, { name: "Eli" }],
+    messages: Array.from({ length: n }, (_, i) => ({
+      sender_name: i % 2 ? "Eli" : soup("Zoë"),
+      timestamp_ms: 1_767_600_000_000 - (older + i) * 60_000,
+      content: soup(i % 2 ? "café 🙂" : "ok"),
+    })),
+    title: soup(title),
+    thread_path: `inbox/${title.toLowerCase().replace(/\W/g, "")}_1`,
+  });
+
 describe("zips", () => {
   it("finds the text in an iPhone WhatsApp zip and names it after the zip", async () => {
     const chat = await openChat(zip({ "_chat.txt": whatsapp, "photo.jpg": "x" }, "WhatsApp Chat - Eli.zip"));
@@ -34,21 +48,11 @@ describe("zips", () => {
   });
 
   it("lists the conversations in an Instagram export, biggest first", async () => {
-    const thread = (title: string, n: number) =>
-      JSON.stringify({
-        participants: [{ name: soup("Zoë") }, { name: "Eli" }],
-        messages: Array.from({ length: n }, (_, i) => ({
-          sender_name: i % 2 ? "Eli" : soup("Zoë"),
-          timestamp_ms: 1_767_600_000_000 - i * 60_000,
-          content: soup(i % 2 ? "café 🙂" : "ok"),
-        })),
-        title: soup(title),
-      });
     const base = "your_instagram_activity/messages/inbox";
     const opened = await openExport([
       zip({
         [`${base}/zoe_1/message_1.json`]: thread("Zoë", 40),
-        [`${base}/zoe_1/message_2.json`]: thread("Zoë", 10),
+        [`${base}/zoe_1/message_2.json`]: thread("Zoë", 10, 40),
         [`${base}/gang_2/message_1.json`]: thread("The gang", 45),
         [`${base}/short_3/message_1.json`]: thread("Too short", 4),
       }),
@@ -62,6 +66,67 @@ describe("zips", () => {
     expect(chat.source).toBe("instagram");
     expect(chat.messages.find((m) => m.from === "Eli")!.text).toBe("café 🙂");
     expect(chat.messages[0].at).toBeLessThan(chat.messages[49].at);
+  });
+
+  const base = "your_instagram_activity/messages/inbox";
+  const listed = async (...files: File[]) => {
+    const opened = await openExport(files);
+    if (opened.type !== "choose") throw new Error("expected a list");
+    return opened.conversations;
+  };
+
+  it("lists every conversation of a big account", async () => {
+    const files = Object.fromEntries(Array.from({ length: 400 }, (_, i) => [`${base}/friend_${i}/message_1.json`, thread(`Friend ${i}`, 30 + i)]));
+    const conversations = await listed(zip(files));
+    expect(conversations).toHaveLength(400);
+    expect((await conversations[399].open()).messages).toHaveLength(30);
+  });
+
+  it("puts a conversation together from several zips, and counts nothing twice", async () => {
+    const parts = [
+      zip({ [`${base}/zoe_1/message_1.json`]: thread("Zoë", 40), [`${base}/gang_2/message_1.json`]: thread("The gang", 60) }, "part-1.zip"),
+      zip({ [`${base}/zoe_1/message_2.json`]: thread("Zoë", 40, 40) }, "part-2.zip"),
+      // An older export of the same account.
+      zip({ [`${base}/zoe_1/message_1.json`]: thread("Zoë", 60, 30) }, "last-year.zip"),
+    ];
+    const conversations = await listed(...parts);
+    expect(conversations.map((c) => [c.title, c.count])).toEqual([["Zoë", 90], ["The gang", 60]]);
+  });
+
+  it("opens a WhatsApp chat that sits in a folder, and not the text file somebody sent in it", async () => {
+    const chat = await openChat(zip({ "WhatsApp Chat - Eli/_chat.txt": whatsapp, "WhatsApp Chat - Eli/00000012-poem.txt": "Roses are red" }, "Archive.zip"));
+    expect(chat).toMatchObject({ title: "Eli" });
+    const android = await openChat(zip({ "WhatsApp Chat with Sam.txt": whatsapp, "forwarded.txt": repeat(["05/01/2026, 14:06 - A: hi", "05/01/2026, 14:07 - B: hey"], 30) }));
+    expect(android).toMatchObject({ title: "Sam" });
+    expect(android.messages).toHaveLength(40);
+  });
+
+  it("opens a folder that has been unpacked already", async () => {
+    const folder = (name: string, files: Record<string, string>) => ({
+      name,
+      files: Object.entries(files).map(([path, text]) => ({ path: `${name}/${path}`, file: file(text, path.split("/").at(-1)!) })),
+    });
+    const account = folder("instagram-eli", { [`${base}/zoe_1/message_1.json`]: thread("Zoë", 40), [`${base}/gang_2/message_1.json`]: thread("The gang", 45), "media/cat.jpg": "" });
+    const opened = await openExport([account]);
+    if (opened.type !== "choose") throw new Error("expected a list");
+    expect(opened.conversations.map((c) => [c.title, c.count])).toEqual([["The gang", 45], ["Zoë", 40]]);
+
+    const whatsApp = await openExport([folder("WhatsApp Chat - Eli", { "_chat.txt": whatsapp, "00000001-PHOTO.jpg": "" })]);
+    expect(whatsApp).toMatchObject({ type: "chat", chat: { title: "Eli" }, leftOut: [] });
+
+    // A folder with zips in it is as good as the zips.
+    const zips = await openExport([{ name: "Downloads", files: [{ path: "Downloads/a.zip", file: zip({ "WhatsApp Chat with Sam.txt": whatsapp }) }] }]);
+    expect(zips).toMatchObject({ type: "chat", chat: { title: "Sam" } });
+    await expect(openExport([folder("Holiday", { "cat.jpg": "" })])).rejects.toMatchObject({ code: "no-chat-in-zip" });
+  });
+
+  it("doesn't let one file that can't be read spoil the others", async () => {
+    const opened = await openExport([
+      file(whatsapp, "WhatsApp Chat with Eli.txt"),
+      zip({ [`${base}/zoe_1/message_1.json`]: thread("Zoë", 5) }, "short.zip"),
+      new File(["PK\u0003\u0004 and then nothing"], "broken.zip"),
+    ]);
+    expect(opened).toMatchObject({ type: "chat", chat: { title: "Eli" }, leftOut: ["broken.zip"] });
   });
 
   it("says what is wrong with an HTML export and with a zip of something else", async () => {
@@ -100,6 +165,91 @@ describe("Messenger", () => {
   });
 });
 
+describe("a chat that may not be all there", () => {
+  const cut = async (...files: File[]) => (await openChat(...files)).cut;
+  const lines = (n: number, line = (i: number) => `message ${i}`) =>
+    file(
+      Array.from({ length: n }, (_, i) => {
+        const at = new Date(Date.UTC(2020, 0, 1) + i * 600_000).toISOString();
+        return `${at.slice(8, 10)}/${at.slice(5, 7)}/${at.slice(0, 4)}, ${at.slice(11, 16)} - ${i % 2 ? "Eli" : "Nora"}: ${line(i)}`;
+      }).join("\n"),
+      "WhatsApp Chat with Eli.txt",
+    );
+
+  it("is as long as WhatsApp's exports get", async () => {
+    expect(await cut(lines(40_000))).toEqual({ why: "most", most: 40_000 });
+    expect(await cut(lines(40_013))).toEqual({ why: "most", most: 40_000 });
+    for (const n of [10_000, 25_000, 61_000]) expect(await cut(lines(n))).toBeUndefined();
+    const withPhotos = (i: number) => (i % 7 ? `message ${i}` : `IMG-20200101-WA${i}.jpg (file attached)`);
+    expect(await cut(lines(10_000, withPhotos))).toEqual({ why: "most", most: 10_000 });
+    expect(await cut(lines(40_000, withPhotos))).toBeUndefined();
+  });
+
+  it("is a file that has others next to it", async () => {
+    const part = (n: number, count: number, older: number) => file(thread("Zoë", count, older), `message_${n}.json`);
+    const one = part(1, 10_000, 0);
+    expect(await cut(one)).toEqual({ why: "part", file: "message_2.json" });
+    const gap = await openChat(one, part(3, 200, 20_000));
+    expect(gap.cut).toEqual({ why: "part", file: "message_2.json" });
+    // What was in there is missing. It was no silence.
+    expect(gap.holes).toEqual([[gap.messages[199].at, gap.messages[200].at]]);
+    expect(gap.holes![0][1] - gap.holes![0][0]).toBe((20_000 - 9_999) * 60_000);
+    expect(await cut(part(2, 300, 10_000))).toEqual({ why: "part", file: "message_1.json" });
+    const whole = await openChat(part(2, 500, 10_000), one);
+    expect(whole.messages).toHaveLength(10_500);
+    expect(whole.cut).toBeUndefined();
+    expect(await cut(part(1, 300, 0))).toBeUndefined();
+  });
+
+  it("can be completed with a file that is too short to be a chat of its own", async () => {
+    const last = file(thread("Zoë", 7, 10_000), "message_2.json");
+    await expect(openExport([last])).rejects.toMatchObject({ code: "too-short" });
+    const opened = await openExport([last], 1);
+    if (opened.type !== "chat") throw new Error("expected one chat");
+    const first = await openChat(file(thread("Zoë", 10_000), "message_1.json"));
+    const people = listPeople(first);
+    const grown = grow(first, people, opened.chat)!;
+    expect(grown.added).toBe(7);
+    expect(grown.parsed.messages).toHaveLength(10_007);
+  });
+
+  it("goes back exactly a year", async () => {
+    const days = (n: number) =>
+      JSON.stringify({
+        participants: [{ name: "Zoe" }, { name: "Eli" }],
+        messages: Array.from({ length: n }, (_, i) => ({ sender_name: i % 2 ? "Eli" : "Zoe", timestamp_ms: 1_767_600_000_000 - i * 86_400_000, content: `day ${i}` })),
+        title: "Zoe",
+      });
+    expect(await cut(file(days(364), "message_1.json"))).toEqual({ why: "year" });
+    expect(await cut(file(days(900), "message_1.json"))).toBeUndefined();
+    const opened = await openExport([zip({ [`messages/inbox/zoe_1/message_1.json`]: days(364), [`messages/inbox/new_2/message_1.json`]: days(40) })]);
+    if (opened.type !== "choose") throw new Error("expected a list");
+    expect((await opened.conversations[1].open()).cut).toEqual({ why: "year" });
+  });
+});
+
+it("splits what is too long for one message, and loses none of it", () => {
+  const book = Array.from({ length: 30_000 }, (_, i) => `word${i}`).join(" ");
+  const emoji = "😂".repeat(40_000);
+  const messages = Array.from({ length: 30 }, (_, i) => ({ at: i, from: i % 2 ? "Eli" : "Nora", text: `m${i}`, kind: "text" as const }));
+  const chat = checked({ source: "whatsapp", title: null, messages: [...messages, { at: 31, from: "Eli", text: book, kind: "photo" }, { at: 32, from: "Nora", text: emoji, kind: "text" }] });
+  const from = (name: string) => chat.messages.slice(30).filter((m) => m.from === name);
+  expect(from("Eli").map((m) => m.text).join(" ")).toBe(book);
+  expect(from("Eli").map((m) => m.kind)).toEqual(["photo", ...from("Eli").slice(1).map(() => "text")]);
+  expect(from("Nora").map((m) => m.text).join("")).toBe(emoji);
+  for (const m of chat.messages) {
+    expect(m.text.length).toBeLessThanOrEqual(30_000);
+    expect(m.text.isWellFormed()).toBe(true);
+  }
+});
+
+it("turns down more than it can carry, instead of leaving some of it out", () => {
+  const [a, b] = ["Nora", "Eli"].map((from) => ({ at: 1, from, text: "hi", kind: "text" as const }));
+  const many = (n: number) => () => checked({ source: "telegram", title: null, messages: Array.from({ length: n }, (_, i) => (i % 2 ? a : b)) });
+  expect(many(1_000_001)).toThrow(/over a million messages/);
+  expect(many(1_000_000)).not.toThrow();
+});
+
 it("reads Telegram's result.json, one chat or all of them", async () => {
   const messages = Array.from({ length: 34 }, (_, i) => ({
     id: i,
@@ -118,6 +268,12 @@ it("reads Telegram's result.json, one chat or all of them", async () => {
 
   const all = await openExport([file(JSON.stringify({ chats: { list: [single] } }), "result.json")]);
   expect(all.type).toBe("choose");
+
+  // Somebody who has deleted their account still said what they said.
+  const gone = messages.map((m, i) => (i % 2 ? { ...m, from: null, from_id: i % 4 === 1 ? "user7" : "user8" } : m));
+  const quiz = await openChat(file(JSON.stringify({ ...single, name: null, messages: gone }), "result.json"));
+  expect(quiz.messages).toHaveLength(34);
+  expect(new Set(quiz.messages.map((m) => m.from))).toEqual(new Set(["Nora", "Deleted account", "Deleted account 2"]));
 });
 
 it("reads LINE", async () => {
@@ -217,6 +373,8 @@ describe("iMessage", () => {
     insert(1, 3002, "Loved “m1”", null, [0, 2000, 0]);
     insert(1, 3003, null, null, [2, 0, 0]);
     insert(1, 3004, null, null, [0, 0, 5]);
+    // Two that don't say who they came from.
+    for (const i of [3006, 3008]) db.exec(`UPDATE message SET handle_id = 0 WHERE ROWID = ${insert(1, i, `anonymous ${i}`, null)}`);
     for (let i = 4000; i < 4010; i++) insert(2, i, `sms ${i}`, null);
     for (let i = 0; i < 31; i++) insert(3, i, `quiz ${i}`, null);
     db.exec("COMMIT; PRAGMA wal_checkpoint(TRUNCATE);");
@@ -231,7 +389,8 @@ describe("iMessage", () => {
     expect(opened.conversations.map((c) => c.title)).toEqual(["+15550100", "Quiz"]);
     const chat = await opened.conversations[0].open();
     expect(chat.me).toBe("Me");
-    expect(chat.messages).toHaveLength(3000 + 3 + 10 + 1);
+    expect(chat.messages).toHaveLength(3000 + 3 + 2 + 10 + 1);
+    expect(chat.messages.filter((m) => m.text.startsWith("anonymous")).map((m) => m.from)).toEqual(["+15550100", "+15550100"]);
     expect(chat.messages[0].text).toBe("archived 0");
     expect(chat.messages[1]).toMatchObject({ from: "Me", text: "m1" });
     expect(chat.messages[3000].text).toBe(long.trim());

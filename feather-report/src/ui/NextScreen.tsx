@@ -12,17 +12,17 @@ import { Busy, Stamp, Trouble } from "./bits";
 import { questionsFor } from "./Catalogue";
 import { useDraft, useSteps } from "./hooks";
 import { KIND_BIRDS } from "./Landing";
+import { More } from "./More";
 import { useNav } from "./nav";
-import { Newer } from "./Newer";
 import { PickLanguage, PickWriter, rememberLanguage, usualLanguage } from "./OrderFields";
 import { NothingHere } from "./ReportScreen";
 import { appName } from "./setup/guides";
 import { Page, Progress } from "./Shell";
 
-type Step = "chats" | "own" | "side" | "newer" | "order";
-const STEPS: Step[] = ["own", "side", "newer", "order"];
+type Step = "chats" | "own" | "side" | "more" | "order";
+const STEPS: Step[] = ["own", "side", "more", "order"];
 
-/** Ordering a follow-up: its own questions, what the chat doesn't show, anything newer, and who writes it. */
+/** Ordering a follow-up: its own questions, what the chat doesn't show, anything to add to it, and who writes it. */
 export function NextScreen({ id, about, ask = "", writer: given, also = [] }: {
   id: string;
   about: FollowUpId;
@@ -270,24 +270,24 @@ export function NextScreen({ id, about, ask = "", writer: given, also = [] }: {
         </>
       )}
 
-      {here === "newer" && (
+      {here === "more" && (
         <>
-          <h1>Any new messages?</h1>
+          <h1>Are there more messages?</h1>
           {across ? (
             <>
-              <p className="lead">If any of these chats have moved on, export them again and add the new files. Only what’s new is added.</p>
+              <p className="lead">If any of these chats have moved on, or you have more of one, add the files here. Only what isn’t here yet is added.</p>
               <div className="form">
                 {reading.map((c) => (
-                  <NewerIn key={c.id} chat={c} onAdded={added} />
+                  <MoreIn key={c.id} chat={c} onAdded={added} />
                 ))}
               </div>
             </>
           ) : (
             <>
               <p className="lead">
-                The last one here is from {shortDate(chat.to)}. If there are more by now, export the chat again and add the new file. Only what’s new is added.
+                These run from {shortDate(chat.from)} to {shortDate(chat.to)}. If there are newer ones by now, or you have an export that goes back further, add that file. Only what isn’t here yet is added.
               </p>
-              <Newer chat={chat} onAdded={added} />
+              <More chat={chat} onAdded={added} />
             </>
           )}
           <div className="next">{next(fresh ? "Next" : "Carry on without")}</div>
@@ -353,7 +353,7 @@ function Line({ name, children, onChange }: { name: string; children: ReactNode;
 }
 
 /** One of several chats. Its people are only looked up when there is something to add. */
-function NewerIn({ chat, onAdded }: { chat: ChatSummary; onAdded: () => Promise<void> }) {
+function MoreIn({ chat, onAdded }: { chat: ChatSummary; onAdded: () => Promise<void> }) {
   const backend = useBackend();
   const [detail, setDetail] = useState<ChatDetail | null>(null);
   const [trouble, setTrouble] = useState("");
@@ -364,8 +364,10 @@ function NewerIn({ chat, onAdded }: { chat: ChatSummary; onAdded: () => Promise<
       {trouble && <Trouble>{trouble}</Trouble>}
       {detail ? (
         <>
-          <p className="small">The last message here is from {shortDate(detail.to)}.</p>
-          <Newer
+          <p className="small">
+            {thousands(detail.total)} messages from {shortDate(detail.from)} to {shortDate(detail.to)}.
+          </p>
+          <More
             chat={detail}
             onAdded={async () => {
               await look();

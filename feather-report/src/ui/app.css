@@ -2129,6 +2129,31 @@ code {
   font-size: 1rem;
 }
 
+.held {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  margin-top: 26px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--paper) 55%, transparent);
+}
+
+.adding > p,
+.several > p {
+  margin-top: 14px;
+}
+
+.others,
+.several {
+  margin-top: 40px;
+}
+
+.others h2 {
+  margin-bottom: 10px;
+  font-size: 1.6rem;
+}
+
 .slot {
   position: relative;
   display: grid;

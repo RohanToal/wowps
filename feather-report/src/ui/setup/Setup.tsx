@@ -1,17 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { Conversation, Opened } from "../../engine/parse";
-import { checked } from "../../engine/parse";
+import { MIN_MESSAGES, type Conversation, type Opened } from "../../engine/parse";
 import { buildChat, listPeople, type Draft } from "../../engine/people";
 import type { Sample } from "../../engine/samples";
-import { shortDate, thousands } from "../../engine/stats";
+import { thousands } from "../../engine/stats";
 import type { ChatKind, ParsedChat, Source } from "../../engine/types";
 import { WRITERS, type WriterId } from "../../engine/writers";
+import { Conversations } from "../AnotherExport";
 import { useBackend, useMe, wordsFor } from "../backend";
 import { Busy, Trouble } from "../bits";
 import { nextHref } from "../Catalogue";
-import { useDraft, useSteps } from "../hooks";
+import { goOnFrom, useDraft, useSteps } from "../hooks";
 import { KindStamps } from "../Landing";
 import { listNames } from "../Letter";
 import { Login } from "../Login";
@@ -20,10 +20,27 @@ import { Context, PickLanguage, PickWriter, rememberLanguage, usualLanguage } fr
 import { Page, Progress } from "../Shell";
 import { APPS } from "./guides";
 import { GetFile } from "./GetFile";
-import { People } from "./People";
+import { MoreOfIt, type Grown } from "./MoreOfIt";
+import { Held, People } from "./People";
 
 const STEPS = ["kind", "app", "file", "pick", "people", "order", "email"] as const;
-type Step = (typeof STEPS)[number];
+/** Looking for more of a chat is a detour, and comes back to the people in it. */
+type Step = (typeof STEPS)[number] | "more";
+
+/** What is known about the chat so far. */
+interface Taken {
+  parsed: ParsedChat;
+  people: Draft[];
+  me: Draft | null;
+  /** Which of the conversations in the file it's made of. */
+  ids: string[];
+  /** Files that couldn't be used. */
+  leftOut: string[];
+  sample?: boolean;
+  /** How it was before more of it was added, and how many messages that was. */
+  before?: Taken;
+  added?: number;
+}
 
 /** From "what is this?" to an ordered report. Nothing is sent until the last button. */
 export function Setup({ kind: given, sample: slug, into, also = [] }: {
@@ -43,9 +60,8 @@ export function Setup({ kind: given, sample: slug, into, also = [] }: {
   const [kind, setKind] = useState<ChatKind>(given ?? "other");
   const [source, setSource] = useState<Source>("whatsapp");
   const [conversations, setConversations] = useState<Conversation[] | null>(null);
-  const [parsed, setParsed] = useState<ParsedChat | null>(null);
-  const [people, setPeople] = useState<Draft[]>([]);
-  const [me, setMe] = useState<Draft | null>(null);
+  const [leftOut, setLeftOut] = useState<string[]>([]);
+  const [taken, setTaken] = useState<Taken | null>(null);
   const [writer, setWriter] = useDraft<WriterId>("setup writer", "frank");
   const [language, setLanguage] = useState("English");
   const [context, setContext] = useDraft("setup context", "");
@@ -58,24 +74,34 @@ export function Setup({ kind: given, sample: slug, into, also = [] }: {
     open(next);
   };
 
-  const start = (chat: ParsedChat, myName = chat.me) => {
-    const list = listPeople(chat);
-    setParsed(chat);
-    setPeople(list);
-    setMe(list.find((p) => p.name === myName) ?? null);
+  const change = (next: Taken) => {
+    setTaken(next);
     setSaved(null);
+  };
+  const start = (parsed: ParsedChat, { me = parsed.me, ...rest }: { me?: string; ids?: string[]; leftOut?: string[]; sample?: boolean } = {}) => {
+    const people = listPeople(parsed);
+    change({ parsed, people, me: people.find((p) => p.name === me) ?? null, ids: [], leftOut: [], ...rest });
     setLanguage(usualLanguage());
     to("people");
   };
   const opened = (result: Opened) => {
-    if (result.type === "chat") return start(result.chat);
-    setConversations(result.conversations);
-    to("pick");
+    setLeftOut(result.leftOut);
+    setConversations(result.type === "choose" ? result.conversations : null);
+    if (result.type === "chat") start(result.chat, { leftOut: result.leftOut });
+    else to("pick");
   };
   const takeSample = async (sample: Sample) => {
     const { parseWhatsApp } = await import("../../engine/parse/whatsapp");
     setKind(sample.kind);
-    start(parseWhatsApp(sample.file, sample.fileName), sample.me);
+    setConversations(null);
+    start(parseWhatsApp(sample.file, sample.fileName), { me: sample.me, sample: true });
+  };
+  const addMore = (grown: Grown, id?: string) => {
+    if (!taken) return;
+    const { parsed, people, added } = grown;
+    const me = people.find((p) => taken.me?.aliases.some((alias) => p.aliases.includes(alias))) ?? null;
+    change({ ...taken, parsed, people, me, ids: id ? [...taken.ids, id] : taken.ids, before: taken, added });
+    window.history.back();
   };
 
   useEffect(() => {
@@ -93,7 +119,8 @@ export function Setup({ kind: given, sample: slug, into, also = [] }: {
   }, [slug]);
 
   const send = async () => {
-    if (!parsed || !me || sending) return;
+    if (!taken?.me || sending) return;
+    const { parsed, people, me } = taken;
     setSending(true);
     setTrouble("");
     try {
@@ -110,8 +137,10 @@ export function Setup({ kind: given, sample: slug, into, also = [] }: {
   };
 
   // Coming back to a step whose data is gone, after a reload for example, starts over.
-  const here: Step = (step === "people" || step === "order" || step === "email") && !parsed ? first : step === "pick" && !conversations ? first : step;
+  const here: Step = (["people", "more", "order", "email"].includes(step) && !taken) || (step === "pick" && !conversations) ? first : step;
   const askEmail = visitor?.features.mail && !visitor.email;
+  const total = taken?.parsed.messages.length ?? 0;
+  const carrying = <Busy>Carrying {thousands(total)} messages over</Busy>;
   const terms = (
     <p className="small">
       Only send a chat you’re part of.{" "}
@@ -126,7 +155,7 @@ export function Setup({ kind: given, sample: slug, into, also = [] }: {
 
   return (
     <Page foot={false} bare className="setup narrow">
-      <Progress at={STEPS.indexOf(here) + 1} of={STEPS.length} />
+      <Progress at={STEPS.indexOf(here === "more" ? "people" : here) + 1} of={STEPS.length} />
       {here !== first && !sending && (
         <button type="button" className="text-btn back" onClick={() => window.history.back()}>
           Back
@@ -179,32 +208,58 @@ export function Setup({ kind: given, sample: slug, into, also = [] }: {
 
       {here === "file" && <GetFile key={source} source={source} onOpened={opened} onSample={(s) => void takeSample(s)} />}
 
-      {here === "pick" && conversations && <PickChat conversations={conversations} onPick={start} />}
+      {here === "pick" && conversations && (
+        <>
+          <h1>Which conversation?</h1>
+          <p className="lead">Only the one you pick is sent. Any with fewer than {MIN_MESSAGES} messages are left out of this list.</p>
+          {leftOut.length > 0 && <p className="small">No chat could be read in {listNames(leftOut)}.</p>}
+          <Conversations list={conversations} onPick={(chat, id) => start(chat, { ids: [id], leftOut })} />
+        </>
+      )}
 
-      {here === "people" && parsed && (
+      {here === "people" && taken && (
         <People
-          parsed={parsed}
-          people={people}
-          me={me}
-          onChange={(next, mine) => {
-            setPeople(next);
-            setMe(mine);
-            setSaved(null);
-          }}
+          held={
+            <Held parsed={taken.parsed} leftOut={taken.leftOut} onMore={taken.sample ? undefined : () => to("more")}>
+              {taken.before && (
+                <p role="status">
+                  That includes the {thousands(taken.added ?? 0)} you’ve just added.{" "}
+                  <button
+                    type="button"
+                    className="text-btn"
+                    onClick={() => {
+                      change(taken.before!);
+                      goOnFrom();
+                    }}
+                  >
+                    Take them out again
+                  </button>
+                </p>
+              )}
+            </Held>
+          }
+          parsed={taken.parsed}
+          people={taken.people}
+          me={taken.me}
+          onChange={(people, me) => change({ ...taken, people, me })}
           onDone={() => to("order")}
         />
       )}
 
-      {here === "order" && parsed && into && (
+      {here === "more" && taken && (
+        <MoreOfIt parsed={taken.parsed} people={taken.people} others={(conversations ?? []).filter((c) => !taken.ids.includes(c.id))} onAdded={addMore} />
+      )}
+
+      {here === "order" && taken && into && (
         <>
           <h1>Ready to add it</h1>
           <p className="lead">
-            {thousands(parsed.messages.length)} messages between {listNames(people.map((p) => p.name))}. Next you pick which chats are read together.
+            {thousands(total)} messages between {listNames(taken.people.map((p) => p.name))}. Next you pick which chats are read together.
           </p>
           {trouble && <Trouble>{trouble}</Trouble>}
           <div className="next">
             {sending ? (
-              <Busy>Carrying {thousands(parsed.messages.length)} messages over</Busy>
+              carrying
             ) : (
               <button type="button" className="btn" onClick={() => void send()}>
                 Add this chat
@@ -215,7 +270,7 @@ export function Setup({ kind: given, sample: slug, into, also = [] }: {
         </>
       )}
 
-      {here === "order" && parsed && !into && (
+      {here === "order" && taken && !into && (
         <>
           <h1>Last thing</h1>
           <div className="form">
@@ -226,7 +281,7 @@ export function Setup({ kind: given, sample: slug, into, also = [] }: {
           {trouble && <Trouble>{trouble}</Trouble>}
           <div className="next">
             {sending ? (
-              <Busy>Carrying {thousands(parsed.messages.length)} messages over</Busy>
+              carrying
             ) : (
               <button type="button" className="btn" onClick={() => (askEmail ? to("email") : void send())}>
                 {askEmail ? "Next" : `Give it to ${WRITERS[writer].name}`}
@@ -237,12 +292,12 @@ export function Setup({ kind: given, sample: slug, into, also = [] }: {
         </>
       )}
 
-      {here === "email" && parsed && (
+      {here === "email" && taken && (
         <>
           <h1>Where should it go?</h1>
           <p className="lead">Leave an email and we’ll write when the report is done. It also gets you back to your chats from another device.</p>
           {sending ? (
-            <Busy>Carrying {thousands(parsed.messages.length)} messages over</Busy>
+            carrying
           ) : (
             <>
               <Login onDone={() => void send()} />
@@ -257,50 +312,5 @@ export function Setup({ kind: given, sample: slug, into, also = [] }: {
         </>
       )}
     </Page>
-  );
-}
-
-function PickChat({ conversations, onPick }: { conversations: Conversation[]; onPick: (chat: ParsedChat) => void }) {
-  const [find, setFind] = useState("");
-  const [opening, setOpening] = useState<string | null>(null);
-  const [trouble, setTrouble] = useState("");
-  const needle = find.trim().toLowerCase();
-  const found = needle ? conversations.filter((c) => c.title.toLowerCase().includes(needle)) : conversations;
-
-  const open = async (c: Conversation) => {
-    setOpening(c.id);
-    setTrouble("");
-    try {
-      onPick(checked(await c.open()));
-    } catch (e) {
-      setTrouble(e instanceof Error && e.name === "ImportError" ? e.message : wordsFor(e));
-    }
-    setOpening(null);
-  };
-
-  return (
-    <>
-      <h1>Which conversation?</h1>
-      <p className="lead">Only the one you pick is sent.</p>
-      {conversations.length > 8 && (
-        <label className="field">
-          <span className="sr">Find a conversation</span>
-          <input type="search" placeholder="Find by name" value={find} onChange={(e) => setFind(e.target.value)} />
-        </label>
-      )}
-      {trouble && <Trouble>{trouble}</Trouble>}
-      <ul className="conversations">
-        {found.slice(0, 80).map((c) => (
-          <li key={c.id}>
-            <button type="button" disabled={opening !== null} onClick={() => void open(c)}>
-              <b>{c.title}</b>
-              <span className="small">{opening === c.id ? "Opening it" : `${thousands(c.count)} messages, last one ${shortDate(c.last)}`}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      {found.length === 0 && <p>No conversation by that name.</p>}
-      {found.length > 80 && <p className="small">And {found.length - 80} more. Search by name to find them.</p>}
-    </>
   );
 }

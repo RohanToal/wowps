@@ -179,7 +179,7 @@ const PLAIN = ["heading", "text", "list"];
 describe.each(Object.entries(chats))("every report about a chat between %s", (_, chat) => {
   const other = chat === two ? many : two;
   const material = (about: FollowUpId) => gather(about === "across" ? [chat, other] : [chat]);
-  const past: Past = { reports: [{ title: "The first one", asked: "", text: "It said things." }], told: ["Eli is my cousin"], read: chat.messages.length - 20 };
+  const past: Past = { reports: [{ title: "The first one", asked: "", text: "It said things." }], told: ["Eli is my cousin"], read: { total: chat.messages.length - 20 } };
 
   it.each(FOLLOW_UP_IDS)("%s, made by counting", (about) => {
     const source = material(about);
@@ -320,7 +320,7 @@ describe("what later writers know", () => {
     const past = pastOf([earlier("One", { order: { writer: "frank", language: "English", answers, context: "They met in Leeds." } }), earlier("Two", { asked: "Is it even?", total: 140 })], true);
     expect(past.reports.map((r) => [r.title, r.asked])).toEqual([["One", ""], ["Two", "Is it even?"]]);
     expect(past.told).toEqual(["What doesn’t the chat show? We live together. “since May”", "They met in Leeds."]);
-    expect(past.read).toBe(140);
+    expect(past.read).toEqual({ total: 140, until: undefined });
   });
   it("leaves out reports that aren't finished, and counted ones once someone can read", () => {
     const list = [earlier("Counted", { counted: true }), earlier("Unfinished", { doc: null })];

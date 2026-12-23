@@ -17,7 +17,7 @@ export interface Guide {
   stuck?: string;
 }
 
-export const APPS: { id: Source; name: string; colour: string; guides: Guide[]; many?: boolean }[] = [
+export const APPS: { id: Source; name: string; colour: string; guides: Guide[] }[] = [
   {
     id: "whatsapp",
     name: "WhatsApp",
@@ -28,7 +28,7 @@ export const APPS: { id: Source; name: string; colour: string; guides: Guide[]; 
         steps: [
           { say: "Open the chat and tap its name at the top.", look: { bar: "Quizteama Aguilera", press: "title" } },
           { say: "Scroll to the bottom and tap Export chat.", look: { rows: ["Add to list", "*Export chat", "Clear chat"] } },
-          { say: "Choose Without media. Frank only reads text.", look: { rows: ["With media", "*Without media"] } },
+          { say: "Choose Without media. Frank only reads text, and this way it goes back further.", look: { rows: ["With all media", "With selected media", "*Without media"] } },
           { say: "Tap Save to Files, then come back here and choose that file.", look: { rows: ["Mail", "*Save to Files"] } },
         ],
         stuck:
@@ -39,7 +39,7 @@ export const APPS: { id: Source; name: string; colour: string; guides: Guide[]; 
         steps: [
           { say: "Open the chat and tap the three dots.", look: { bar: "Quizteama Aguilera", press: "menu" } },
           { say: "Tap More, then Export chat.", look: { rows: ["Report", "Clear chat", "*Export chat"] } },
-          { say: "Choose Without media. Frank only reads text.", look: { rows: ["*Without media", "Include media"] } },
+          { say: "Choose Without media. Frank only reads text, and this way it goes back further.", look: { rows: ["*Without media", "Include media"] } },
           { say: "Save it to Drive or email it to yourself, then choose that file here.", look: { rows: ["*Drive", "Gmail"] } },
         ],
         stuck:
@@ -51,7 +51,6 @@ export const APPS: { id: Source; name: string; colour: string; guides: Guide[]; 
     id: "imessage",
     name: "iMessage",
     colour: "#3b9cf2",
-    many: true,
     guides: [
       {
         device: "Mac",
@@ -69,7 +68,6 @@ export const APPS: { id: Source; name: string; colour: string; guides: Guide[]; 
     id: "instagram",
     name: "Instagram",
     colour: "#d9407f",
-    many: true,
     guides: [
       {
         device: "Phone",
@@ -88,7 +86,6 @@ export const APPS: { id: Source; name: string; colour: string; guides: Guide[]; 
     id: "messenger",
     name: "Messenger",
     colour: "#7a5cf0",
-    many: true,
     guides: [
       {
         device: "Computer",

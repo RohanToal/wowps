@@ -152,6 +152,10 @@ export function dayOf(at: number): number {
   return Math.floor(at / DAY);
 }
 
+/** Between this message and the one before, there are messages that none of the files had. */
+export const holeBefore = ({ messages, holes }: Chat, i: number): boolean =>
+  i > 0 && Boolean(holes?.some(([from, to]) => messages[i - 1].at < (from + to) / 2 && messages[i].at > (from + to) / 2));
+
 export function measure(chat: Chat): Stats {
   const { messages, people } = chat;
   const n = people.length;
@@ -212,7 +216,7 @@ export function measure(chat: Chat): Stats {
     const before = messages[i - 1];
     if (before) {
       const gap = m.at - before.at;
-      if (gap > DAY && (!silence || gap > silence.to - silence.from)) {
+      if (gap > DAY && (!silence || gap > silence.to - silence.from) && !holeBefore(chat, i)) {
         silence = { days: Math.floor(gap / DAY), from: before.at, to: m.at, brokenBy: m.who, id: i };
       }
     }

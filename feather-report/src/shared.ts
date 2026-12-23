@@ -3,7 +3,7 @@ import type { ReportDoc, QuotedMessage } from "./engine/markup";
 import type { Order } from "./engine/prompts";
 import type { Progress } from "./engine/reading";
 import type { Stats } from "./engine/stats";
-import type { ChatKind, Person, Source } from "./engine/types";
+import type { ChatKind, Cut, Hole, Person, Source } from "./engine/types";
 import type { WriterId } from "./engine/writers";
 
 /** What the screens and the server say to each other. */
@@ -98,6 +98,9 @@ export interface ChatDetail extends ChatSummary {
   me: number;
   from: number;
   to: number;
+  /** What is known to be missing from it. */
+  holes: Hole[];
+  cut: Cut | null;
 }
 
 export interface ChatNumbers {

@@ -1,4 +1,4 @@
-import type { MessageKind, ParsedChat, RawMessage } from "../types";
+import type { Cut, MessageKind, ParsedChat, RawMessage } from "../types";
 import {
   asciiDigits,
   guessDateOrder,
@@ -71,6 +71,7 @@ const EDITED = /\s*<[^<>]*(edited|bearbeitet|modifié|editad[oa]|modificato|bewe
 const ATTACHED_IPHONE = /^(?:([\s\S]*?)\s*)?<[^:<>\n]{3,24}:\s?([^<>\n]+\.\w{2,5})>$/;
 const ATTACHED_ANDROID = /^([^\n()]{1,120}\.\w{2,5}) \([^()\n]{4,40}\)(?:\n([\s\S]*))?$/;
 const OMITTED_ANDROID = /^<[^<>\n]{4,60}>$/;
+const OMITTED_WITH_CAPTION = /^(<[^<>\n]{4,60}>)\n([\s\S]+)$/;
 
 const MEDIA_WORDS: [MessageKind, RegExp][] = [
   ["gif", /\bgif\b/i],
@@ -83,7 +84,7 @@ const MEDIA_WORDS: [MessageKind, RegExp][] = [
 ];
 
 const OMITTED_WORDS =
-  /omitted|weggelassen|omitid[ao]|omis|absente?|omess[ao]|ocultad[ao]|ocult[ao]|weggelaten|dahil edilmedi|пропущен|생략|省略|忽略|utelat|utelämn|view once|einmal/i;
+  /omitted|weggelassen|ausgeschlossen|omitid[ao]|omis|absente?|omess[ao]|ocultad[ao]|ocult[ao]|weggelaten|dahil edilmedi|пропущен|생략|省略|忽略|utelat|utelämn|view once|einmal/i;
 
 function kindFromFile(name: string): MessageKind {
   if (/STICKER|\bSTK-|\.webp$/i.test(name)) return "sticker";
@@ -118,6 +119,8 @@ export function classify(
   }
   const android = ATTACHED_ANDROID.exec(body);
   if (android) return { kind: kindFromFile(android[1]), text: android[2]?.trim() ?? "" };
+  const captioned = OMITTED_WITH_CAPTION.exec(body);
+  if (captioned && OMITTED_WORDS.test(captioned[1])) return { kind: kindFromWords(captioned[1]), text: captioned[2].trim() };
   if (POLL.test(body)) return { kind: "poll", text: body.replace(POLL, "").split("\n")[0] };
 
   if (writtenByApp) {
@@ -137,6 +140,13 @@ export function titleFromFileName(fileName: string): string | null {
     /whatsapp[\s_-]*(?:chat|sohbeti)?[\s_]*(?:with|mit|con|avec|com|met|med|ile|-|–)[\s_]+(.+)$/i.exec(base) ??
     /(?:discussion|conversa|conversación) (?:do |de )?whatsapp (?:avec|com|con) (.+)$/i.exec(base);
   return m ? m[1].replace(/_/g, " ").trim() || null : null;
+}
+
+/** WhatsApp exports the latest 40,000 messages and leaves out the rest. When photos come along, it's 10,000. */
+function cutShort(bodies: string[]): Cut | undefined {
+  const files = bodies.filter((b) => ATTACHED_ANDROID.test(b) || ATTACHED_IPHONE.test(b)).length;
+  const most = files > 2 ? 10_000 : 40_000;
+  return Math.abs(bodies.length - most) <= most / 80 ? { why: "most", most } : undefined;
 }
 
 export function parseWhatsApp(text: string, fileName = ""): ParsedChat {
@@ -188,7 +198,8 @@ export function parseWhatsApp(text: string, fileName = ""): ParsedChat {
     const [h, m, s] = d.header.clock;
     messages.push({ at: day + ((h * 60 + m) * 60 + s) * 1000, from: d.from, ...what });
   }
-  return { source: "whatsapp", title, messages };
+  const cut = cutShort(drafts.map((d) => d.body));
+  return { source: "whatsapp", title, messages, ...(cut && { cut }) };
 }
 
 function tidyName(name: string): string {

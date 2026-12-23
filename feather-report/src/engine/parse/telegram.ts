@@ -6,6 +6,7 @@ interface TelegramMessage {
   type?: string;
   date?: string;
   from?: string | null;
+  from_id?: string;
   actor?: string;
   action?: string;
   text?: string | TextPart[];
@@ -61,6 +62,12 @@ function kindOf(m: TelegramMessage): MessageKind {
 
 export function parseTelegram(chat: TelegramChat): ParsedChat {
   const messages: RawMessage[] = [];
+  // Whoever has deleted their account has no name any more. What they wrote is still there.
+  const gone = new Map<string, string>();
+  const nameless = (id = "") => {
+    if (!gone.has(id)) gone.set(id, gone.size ? `Deleted account ${gone.size + 1}` : "Deleted account");
+    return gone.get(id)!;
+  };
   for (const m of chat.messages ?? []) {
     // "2026-03-02T14:06:00" is already the exporter's local time.
     const at = Date.parse(`${m.date}Z`);
@@ -71,8 +78,7 @@ export function parseTelegram(chat: TelegramChat): ParsedChat {
       }
       continue;
     }
-    const from = m.from?.trim();
-    if (!from) continue;
+    const from = m.from?.trim() || nameless(m.from_id);
     const kind = kindOf(m);
     const text = kind === "poll" ? (m.poll?.question ?? "") : kind === "sticker" ? "" : plain(m.text).trim();
     if (kind === "text" && !text) continue;

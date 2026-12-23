@@ -1,4 +1,4 @@
-import { pack, packNewer } from "../engine/wire";
+import { pack, packMore } from "../engine/wire";
 import { Problem, type ApiError } from "../shared";
 import type { Backend } from "./backend";
 
@@ -31,8 +31,7 @@ export const http: Backend = {
   listChats: () => call("GET", "chats"),
   getChat: (id) => call("GET", `chats/${id}`),
   getNumbers: (id) => call("GET", `chats/${id}/numbers`),
-  addMessages: async (id, newer, since) =>
-    (await call<{ added: number }>("PATCH", `chats/${id}`, await zipped(packNewer(newer, since)))).added,
+  addMessages: async (id, more) => (await call<{ added: number }>("PATCH", `chats/${id}`, await zipped(packMore(more)))).added,
   deleteChat: (id) => call("DELETE", `chats/${id}`),
   order: async (chat, order) => (await call<{ id: string }>("POST", `chats/${chat}/reports`, order)).id,
   getReport: (id) => call("GET", `reports/${id}`),

@@ -1,23 +1,24 @@
 "use client";
 
 import { useId, useRef, useState, type DragEvent } from "react";
-import { openExport, type Opened } from "../../engine/parse";
+import { MIN_MESSAGES, openExport, type Folder, type Opened } from "../../engine/parse";
 import type { Sample } from "../../engine/samples";
 import type { Source } from "../../engine/types";
 import { wordsFor } from "../backend";
 import { Busy, Trouble } from "../bits";
+import { dropped } from "../dropped";
 import { useCopy } from "../hooks";
 import { Postbox } from "../Postbox";
 import { APPS, type Look, type Step } from "./guides";
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
-/** The postbox: choose a file or drop it in. */
-export function Slot({ onOpened, action = "Choose the file", many = false, onBusy }: {
+/** The postbox: choose files or drop them in. */
+export function Slot({ onOpened, action = "Choose the file", least = MIN_MESSAGES }: {
   onOpened: (opened: Opened) => void;
   action?: string;
-  many?: boolean;
-  onBusy?: (busy: boolean) => void;
+  /** How many messages it takes. */
+  least?: number;
 }) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -25,27 +26,25 @@ export function Slot({ onOpened, action = "Choose the file", many = false, onBus
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState("");
 
-  const take = async (files: File[]) => {
-    if (!files.length || busy) return;
+  const take = async (picked: Promise<(File | Folder)[]>) => {
+    if (busy) return;
     setTrouble("");
     setBusy(true);
-    onBusy?.(true);
     try {
       // Long enough to see the letter go in.
-      const [opened] = await Promise.all([openExport(files), pause(950)]);
+      const [opened] = await Promise.all([picked.then((files) => openExport(files, least)), pause(950)]);
       onOpened(opened);
     } catch (e) {
-      setTrouble(e instanceof Error && e.name === "ImportError" ? e.message : wordsFor(e));
+      setTrouble(wordsFor(e));
     } finally {
       setBusy(false);
-      onBusy?.(false);
       if (input.current) input.current.value = "";
     }
   };
   const drop = (e: DragEvent) => {
     e.preventDefault();
     setOver(false);
-    void take([...e.dataTransfer.files]);
+    void take(dropped(e.dataTransfer));
   };
 
   return (
@@ -62,8 +61,18 @@ export function Slot({ onOpened, action = "Choose the file", many = false, onBus
       >
         <Postbox open={over} fed={busy} />
         {busy ? <Busy>Opening it</Busy> : <span className="btn">{action}</span>}
-        <small>{many ? "Or drop the files on the postbox." : "Or drop it on the postbox."} It opens on your device first.</small>
-        <input id={id} ref={input} type="file" multiple={many} disabled={busy} onChange={(e) => void take([...(e.target.files ?? [])])} />
+        <small>Or drop it on the postbox. If the chat came in several files, choose them all at once. They’re opened on your device first.</small>
+        <input
+          id={id}
+          ref={input}
+          type="file"
+          multiple
+          disabled={busy}
+          onChange={(e) => {
+            const files = [...(e.target.files ?? [])];
+            if (files.length) void take(Promise.resolve(files));
+          }}
+        />
       </label>
       {trouble && <Trouble>{trouble}</Trouble>}
     </div>
@@ -144,7 +153,7 @@ export function GetFile({ source, onOpened, onSample }: { source: Source; onOpen
       )}
       <Steps steps={guide.steps} />
       {guide.stuck && <p className="stuck">{guide.stuck}</p>}
-      <Slot onOpened={onOpened} many={app.many} action={source === "imessage" ? "Choose the files" : "Choose the file"} />
+      <Slot onOpened={onOpened} action={source === "imessage" ? "Choose the files" : "Choose the file"} />
       <p className="aside center">
         Nothing to hand? Use a made-up chat:{" "}
         <button type="button" className="text-btn" onClick={() => void sample("nora-and-eli")}>

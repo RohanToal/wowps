@@ -3,14 +3,13 @@ import { feelsUnsafe, MOST_CHATS } from "../src/engine/followups";
 import { assemble, type ReportDoc } from "../src/engine/markup";
 import { gather, type Material } from "../src/engine/material";
 import { momentsIn } from "../src/engine/moments";
-import { addNewer } from "../src/engine/people";
-import { mutterPrompt, type Notes, type Order, type Past, type Prompt } from "../src/engine/prompts";
+import { firstNew, mutterPrompt, type Notes, type Order, type Past, type Prompt } from "../src/engine/prompts";
 import { readAll, type Progress } from "../src/engine/reading";
 import { DAY, HOUR, measure } from "../src/engine/stats";
 import { bytesIn } from "../src/engine/transcript";
 import type { Chat, ChatKind, Source } from "../src/engine/types";
 import { WRITERS } from "../src/engine/writers";
-import { muttersFor, openQuestions, pastOf, PROBLEMS, readOrder, requestFrom, summaryOf, type Earlier, type PlacedOrder } from "../src/orders";
+import { muttersFor, openQuestions, pastOf, PROBLEMS, readOrder, requestFrom, summaryOf, withMore, type Earlier, type PlacedOrder } from "../src/orders";
 import { Problem, type ChatDetail, type ChatSummary, type Features, type Mutter, type ReportStatus, type ReportView } from "../src/shared";
 import type { Backend } from "../src/ui/backend";
 import { findClaude, inTurn, isClosed, roomIn, type Sample } from "./claude";
@@ -93,7 +92,7 @@ const summary = (r: KeptReport) => summaryOf({ ...r, shared: false }, r.request,
 /** Reports about these chats and no others, oldest first. */
 async function earlier(chats: string[], except = ""): Promise<Earlier[]> {
   const reports = (await allReports()).filter((r) => r.id !== except && r.chats.every((c) => chats.includes(c)));
-  return reports.map(({ request: { asked, total, ...order }, counted, status, doc }) => ({ order, asked, total, counted, doc: status === "done" ? doc : null }));
+  return reports.map(({ request: { asked, total, until, ...order }, counted, status, doc }) => ({ order, asked, total, until, counted, doc: status === "done" ? doc : null }));
 }
 
 /** Deletes what has run out. */
@@ -171,7 +170,7 @@ export function local(ai: boolean, onClosed: () => void): Backend {
           const claude = report.counted ? null : await findClaude();
           const doc = claude
             ? await compose(claude, id, material, request, past, stop.signal, save)
-            : assemble(countedReport(material, request, past.read), material);
+            : assemble(countedReport(material, request, past.read && firstNew(material.chat, past.read)), material);
           await save({ status: "done", counted: !claude, doc, progress: null });
           await shelf.remove(`notes/${id}`);
         } catch (e) {
@@ -281,6 +280,8 @@ export function local(ai: boolean, onClosed: () => void): Backend {
         me: chat?.me ?? 0,
         from: chat?.messages[0].at ?? 0,
         to: chat?.messages[chat.messages.length - 1].at ?? 0,
+        holes: chat?.holes ?? [],
+        cut: chat?.cut ?? null,
       };
     },
 
@@ -289,9 +290,8 @@ export function local(ai: boolean, onClosed: () => void): Backend {
       return { title: chat.title, kind: chat.kind, people: chat.people, me: chat.me, stats: measure(chat) };
     },
 
-    addMessages: async (id, newer) => {
-      const { chat, added } = addNewer(await open(id), newer);
-      if (!added) throw new Problem("nothing-new", "There is nothing in that file newer than what is already here.");
+    addMessages: async (id, more) => {
+      const { chat, added } = withMore(await open(id), more);
       await shelf.put(`messages/${id}`, chat);
       await shelf.put(`chat/${id}`, { ...(await find(id)), ...about(chat) });
       return added;

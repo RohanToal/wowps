@@ -1,4 +1,4 @@
-import { clock, dayOf, longDate } from "./stats";
+import { clock, dayOf, holeBefore, longDate } from "./stats";
 import type { Chat, Message, MessageKind } from "./types";
 
 /** How messages look to a writer. Nothing in here ever leaves one out or cuts one short. */
@@ -28,7 +28,8 @@ export type Span = [from: number, to: number];
 /** One message with its number, under a heading when a new day starts. `first` is where the numbering starts. */
 export function line(chat: Chat, i: number, before: Message | undefined, first = 0): string {
   const m = chat.messages[i];
-  const day = before && dayOf(before.at) === dayOf(m.at) ? "" : `== ${longDate(m.at)}\n`;
+  const hole = (i ? before && holeBefore(chat, i) : chat.cut) ? `[${i ? "" : "older "}messages ${i ? "are" : "may be"} missing here]\n` : "";
+  const day = before && dayOf(before.at) === dayOf(m.at) ? "" : `${hole}== ${longDate(m.at)}\n`;
   // The time is left out when little of it has passed. It adds up over ten thousand messages.
   const time = before && m.at - before.at < 3 * 60_000 ? "" : `${clock(m.at)} `;
   return `${day}#${first + i + 1} ${time}${chat.people[m.who].name}: ${sayMessage(m).replace(/\n+/g, " / ")}\n`;

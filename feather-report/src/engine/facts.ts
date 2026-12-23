@@ -20,6 +20,18 @@ export function facts(chat: Chat, stats: Stats, from = 0): string[] {
       `Longest silence: ${stats.silence.days} days, ${shortDate(stats.silence.from)} to ${shortDate(stats.silence.to)}. ${name(stats.silence.brokenBy)} broke it with ${number(stats.silence.id)}.`,
     );
   }
+  if (chat.cut) {
+    out.push(
+      chat.cut.why === "part"
+        ? "Some of this chat is missing: it came in several files, and one of them wasn't there."
+        : `The chat may well be older than its first message here. ${
+            chat.cut.why === "most" ? `An export only holds the latest ${thousands(chat.cut.most)} or so` : "The export covers exactly one year"
+          }, so don't call this the beginning.`,
+    );
+  }
+  for (const [a, b] of chat.holes ?? []) {
+    out.push(`There are messages missing between ${shortDate(a)} and ${shortDate(b)}. That was no silence: nobody has a copy of that part.`);
+  }
   const quiet = stats.people.length > 14 ? stats.people.slice(14) : [];
   for (const p of stats.people.slice(0, 14)) {
     if (!p.messages) continue;

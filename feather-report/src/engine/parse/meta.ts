@@ -82,6 +82,12 @@ function kindOf(m: MetaMessage): MessageKind {
   return "text";
 }
 
+/** When the first and the last message of a file were sent. */
+export function spanOf({ messages = [] }: MetaThread): [from: number, to: number] {
+  const times = messages.flatMap((m) => m.timestamp_ms ?? m.timestamp ?? []);
+  return [wallClock(times.reduce((a, b) => Math.min(a, b), Infinity)), wallClock(times.reduce((a, b) => Math.max(a, b), 0))];
+}
+
 /** One conversation can be split over message_1.json, message_2.json and so on. */
 export function parseMeta(parts: MetaThread[], source: Extract<Source, "instagram" | "messenger">): ParsedChat {
   const messages: RawMessage[] = [];
@@ -109,7 +115,17 @@ export function parseMeta(parts: MetaThread[], source: Extract<Source, "instagra
   messages.sort((a, b) => a.at - b.at);
   const head = parts[0];
   const title = fixMojibake(head?.title ?? head?.threadName ?? "").trim() || null;
-  return { source, title, messages };
+  return { source, title, messages: once(messages) };
+}
+
+/** Two exports of the same account have a lot in common. Their times are exact, so the same message is easy to tell. */
+function once(messages: RawMessage[]): RawMessage[] {
+  let start = 0; // where the messages of this very moment begin
+  return messages.filter((m, i) => {
+    if (m.at !== messages[start].at) start = i;
+    for (let k = start; k < i; k++) if (messages[k].from === m.from && messages[k].text === m.text && messages[k].kind === m.kind) return false;
+    return true;
+  });
 }
 
 export function metaPeople(thread: MetaThread): string[] {

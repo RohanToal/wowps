@@ -2,7 +2,7 @@ import { countedReport } from "../engine/count";
 import { assemble, type ReportDoc } from "../engine/markup";
 import { gather, type Material } from "../engine/material";
 import { momentsIn } from "../engine/moments";
-import { mutterPrompt, type Notes, type Past, type Prompt } from "../engine/prompts";
+import { firstNew, mutterPrompt, type Notes, type Past, type Prompt } from "../engine/prompts";
 import { readAll, type Reader } from "../engine/reading";
 import { tokensIn } from "../engine/transcript";
 import { muttersFor, pastOf, type PlacedOrder } from "../orders";
@@ -50,7 +50,7 @@ export async function writeReport(id: string): Promise<void> {
 
     let doc: ReportDoc;
     if (counted) {
-      doc = assemble(countedReport(material, request, past.read), material);
+      doc = assemble(countedReport(material, request, past.read && firstNew(material.chat, past.read)), material);
     } else {
       const muttering = mutter(id, material, request);
       doc = await compose(id, material, request, past, openReading(row)?.notes ?? []);

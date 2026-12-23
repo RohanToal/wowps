@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { asText, assemble, curly } from "@/engine/markup";
 import { gather } from "@/engine/material";
-import { addNewer, buildChat, likelySame, listPeople, mergePeople, splitPerson } from "@/engine/people";
+import { addMore, buildChat, likelySame, listPeople, mergePeople, splitPerson } from "@/engine/people";
 import { transcript } from "@/engine/transcript";
 import { facts } from "@/engine/facts";
 import { DAY, duration, measure } from "@/engine/stats";
@@ -149,10 +149,10 @@ describe("people", () => {
   it("adds newer messages without repeating old ones", () => {
     const people = listPeople(parsed);
     const chat = buildChat(parsed, people, people[0], "group");
-    const again = addNewer(chat, {
+    const again = addMore(chat, {
       ...parsed,
       messages: [...parsed.messages, { at: 9, from: "Dev", text: "hi", kind: "text" }, { at: 10, from: "Sam", text: "new", kind: "text" }],
-    });
+    })!;
     expect(again.added).toBe(2);
     expect(again.strangers).toEqual(["Dev"]);
     expect(again.chat.messages.at(-1)).toMatchObject({ text: "new", who: chat.people.find((p) => p.name === "Sam")!.id });

@@ -1,3 +1,4 @@
+import { join, mix } from "./join";
 import type { Chat, ChatKind, ParsedChat, Person } from "./types";
 
 /** One row on the "who's who" screen: a person, and the names they go by in the export. */
@@ -95,30 +96,55 @@ export function buildChat(
     messages: parsed.messages
       .filter((m) => who.has(m.from))
       .map(({ at, from, text, kind: type }) => ({ at, who: who.get(from)!, text, kind: type })),
+    ...(parsed.holes && { holes: parsed.holes }),
+    ...(parsed.cut && { cut: parsed.cut }),
   };
 }
 
-/** Adds newer messages from a fresh export of the same chat, matching people by the names they had. */
-export function addNewer(chat: Chat, parsed: ParsedChat): { chat: Chat; added: number; strangers: string[] } {
-  const last = chat.messages[chat.messages.length - 1]?.at ?? 0;
-  const who = new Map<string, number>();
-  for (const p of chat.people) for (const alias of [...p.aliases, p.name]) who.set(alias, p.id);
-  if (parsed.me) who.set(parsed.me, chat.me);
+/**
+ * Adds more of a chat before it has been sent anywhere: another export of it, or, when `sure`, a different
+ * conversation with the same people. The names they were given stay. Null when it looks like a different chat.
+ */
+export function grow(parsed: ParsedChat, people: Draft[], more: ParsedChat, sure = false): { parsed: ParsedChat; people: Draft[]; added: number } | null {
+  const same = join(parsed, more);
+  const all = same ?? (sure ? mix(parsed, more) : null);
+  if (!all) return null;
+
+  const found = new Map(listPeople(all).map((p) => [p.name, p]));
+  const count = (p: Draft) => p.aliases.reduce((sum, alias) => sum + (found.get(alias)?.messages ?? 0), 0);
+  let list = people.map((p) => ({ ...p, messages: count(p) }));
+  const strangers = [...found.values()].filter((p) => !people.some((k) => k.aliases.includes(p.name)));
+  list.push(...strangers);
+  if (!same && people.length === 2 && strangers.length === 1) {
+    // Two chats between two people, and one of them is in both. The other one has two numbers, or a number and an address.
+    const others = new Set(more.messages.map((m) => m.from));
+    const partner = list.find((p) => !p.aliases.some((alias) => others.has(alias)));
+    if (partner) list = mergePeople(list, partner, strangers[0]);
+  }
+  return { parsed: all, people: list.sort((a, b) => b.messages - a.messages), added: all.messages.length - parsed.messages.length };
+}
+
+/** Adds what is only in another export of the same chat, matching people by the names they had. Null when it's a different chat. */
+export function addMore(chat: Chat, parsed: ParsedChat): { chat: Chat; added: number; strangers: string[] } | null {
+  const main = chat.people.map((p) => p.aliases[0] ?? p.name);
+  const known = new Map(chat.people.flatMap((p) => [...p.aliases, p.name].map((alias): [string, string] => [alias, main[p.id]])));
+  if (parsed.me) known.set(parsed.me, main[chat.me]);
+  const joined = join(
+    { ...chat, me: undefined, messages: chat.messages.map(({ who, ...m }) => ({ ...m, from: main[who] })) },
+    { ...parsed, me: undefined, messages: parsed.messages.map((m) => ({ ...m, from: known.get(m.from) ?? m.from })) },
+  );
+  if (!joined) return null;
 
   const people = [...chat.people];
+  const who = new Map(main.map((name, id) => [name, id]));
   const strangers: string[] = [];
-  const seen = new Set(chat.messages.filter((m) => m.at === last).map((m) => `${m.who}\0${m.text}`));
-  const fresh = parsed.messages.filter((m) => m.at >= last);
-  const messages = [...chat.messages];
-  for (const m of fresh) {
-    if (!who.has(m.from)) {
-      who.set(m.from, people.length);
-      people.push({ id: people.length, name: m.from, aliases: [m.from] });
-      strangers.push(m.from);
+  const messages = joined.messages.map(({ from, at, text, kind }) => {
+    if (!who.has(from)) {
+      who.set(from, people.length);
+      people.push({ id: people.length, name: from, aliases: [from] });
+      strangers.push(from);
     }
-    const id = who.get(m.from)!;
-    if (m.at === last && seen.has(`${id}\0${m.text}`)) continue;
-    messages.push({ at: m.at, who: id, text: m.text, kind: m.kind });
-  }
-  return { chat: { ...chat, people, messages }, added: messages.length - chat.messages.length, strangers };
+    return { at, who: who.get(from)!, text, kind };
+  });
+  return { chat: { ...chat, people, messages, holes: joined.holes, cut: joined.cut }, added: messages.length - chat.messages.length, strangers };
 }

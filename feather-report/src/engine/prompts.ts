@@ -30,8 +30,22 @@ export interface Past {
   reports: { title: string; asked: string; text: string }[];
   /** Things the reader told earlier writers that are still true. */
   told: string[];
-  /** How many messages there were when the last report was ordered. */
-  read: number | null;
+  /** What there was of the chat when the last report was ordered. Null when there is no report yet. */
+  read: Seen | null;
+}
+
+export interface Seen {
+  total: number;
+  /** When the last message was sent. Orders from before chats could grow at both ends don't say. */
+  until?: number;
+}
+
+/** Position of the first message that has come in since. Older ones may have been added at the front. */
+export function firstNew({ messages }: Chat, { total, until }: Seen): number {
+  if (until === undefined) return Math.min(total, messages.length);
+  let i = messages.length;
+  while (i > 0 && messages[i - 1].at > until) i--;
+  return i;
 }
 
 export const NO_PAST: Past = { reports: [], told: [], read: null };
@@ -151,13 +165,14 @@ function showChat(part: Part, messages: string, number: number | null, counts = 
 function wanted({ chat }: Material, order: Order, past: Past): { asked: string; brief: string } | null {
   if (!order.about) return null;
   const scene = sceneOf(chat, past.read !== null);
+  const since = past.read && firstNew(chat, past.read);
   return {
     asked: askedFor(order, scene),
     brief: FOLLOW_UPS[order.about].brief({
       ...scene,
       reader: chat.people[chat.me].name,
       picked: (ask) => order.answers?.find((a) => a.ask === ask)?.picks ?? [],
-      news: past.read === null ? null : { count: Math.max(0, chat.messages.length - past.read), from: past.read + 1 },
+      news: since === null ? null : { count: chat.messages.length - since, from: since + 1 },
     }),
   };
 }

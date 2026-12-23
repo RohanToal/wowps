@@ -23,7 +23,7 @@ export function findMoments(chat: Chat, stats: Stats, most = 9): Moment[] {
   const add = (from: number, to: number, score: number, note: string) => found.push({ from, to, score, note });
 
   const opening = messages.findIndex(readable);
-  if (opening >= 0 && opening < 20) add(opening, Math.min(opening + 1, messages.length - 1), 9, "So this is how it started.");
+  if (!chat.cut && opening >= 0 && opening < 20) add(opening, Math.min(opening + 1, messages.length - 1), 9, "So this is how it started.");
 
   const { silence } = stats;
   if (silence && silence.days >= 3 && readable(messages[silence.id])) {
@@ -65,7 +65,7 @@ export function findMoments(chat: Chat, stats: Stats, most = 9): Moment[] {
   const longest = runs.reduce((best, run) => (run[1] - run[0] > best[1] - best[0] ? run : best), runs[0] ?? [0, 0]);
   if (longest[1] - longest[0] > 80) {
     const at = messages.findIndex((m, i) => i >= longest[0] && readable(m));
-    if (at >= 0) add(at, at, 5, `This goes on for ${longest[1] - longest[0]} messages. I read all of them.`);
+    if (at >= 0) add(at, at, 5, `This goes on for ${longest[1] - longest[0]} messages. I counted.`);
   }
 
   // One from each stretch of the chat, never the same joke twice.

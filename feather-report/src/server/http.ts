@@ -37,8 +37,9 @@ function sameSiteOnly(request: Request): void {
   if (foreign) throw new Problem("elsewhere", "That request came from another site.", 403);
 }
 
+const tooBig = () => new Problem("too-big", "That chat is too big for this site. A shorter stretch of it would fit.", 413);
+
 async function read(request: Request, most: number): Promise<Buffer> {
-  const tooBig = () => new Problem("too-big", "That chat is too big to send. Export it without media and try again.", 413);
   if (Number(request.headers.get("content-length") ?? 0) > most) throw tooBig();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -68,10 +69,11 @@ export async function readJson(request: Request): Promise<Record<string, unknown
 
 /** Chats are sent gzipped. The second limit is for zips that unpack into something enormous. */
 export async function readChat(request: Request): Promise<unknown> {
-  const packed = await read(request, 24 * MB);
+  const packed = await read(request, 40 * MB);
   try {
-    return JSON.parse(gunzipSync(packed, { maxOutputLength: 200 * MB }).toString());
-  } catch {
+    return JSON.parse(gunzipSync(packed, { maxOutputLength: 250 * MB }).toString());
+  } catch (e) {
+    if ((e as { code?: string }).code === "ERR_BUFFER_TOO_LARGE") throw tooBig();
     throw new Problem("damaged", "That chat arrived damaged. Try sending it again.");
   }
 }

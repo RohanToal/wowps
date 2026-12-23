@@ -47,8 +47,8 @@ export async function earlierReports(chats: string[], except = ""): Promise<Earl
     ...chats,
   );
   return rows.reverse().map((row) => {
-    const { asked, total, ...order } = openRequest(row);
-    return { order, asked, total, counted: Boolean(Number(row.counted)), doc: row.status === "done" ? openDoc(row) : null };
+    const { asked, total, until, ...order } = openRequest(row);
+    return { order, asked, total, until, counted: Boolean(Number(row.counted)), doc: row.status === "done" ? openDoc(row) : null };
   });
 }
 

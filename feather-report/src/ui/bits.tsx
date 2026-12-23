@@ -72,7 +72,6 @@ export function Postmark({ top, bottom, middle }: { top: string; middle: string;
   );
 }
 
-/** Something a bird wrote by hand. */
 /** Text that may name the list of helplines, which then becomes a link. */
 export function WithHelpline({ children }: { children: string }) {
   const [before, ...after] = children.split(HELPLINES);
@@ -88,6 +87,7 @@ export function WithHelpline({ children }: { children: string }) {
   );
 }
 
+/** Something a bird wrote by hand. */
 export function Hand({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <span className={`hand ${className}`}>{children}</span>;
 }

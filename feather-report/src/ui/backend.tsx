@@ -12,8 +12,8 @@ export interface Backend {
   listChats(): Promise<ChatSummary[]>;
   getChat(id: string): Promise<ChatDetail>;
   getNumbers(id: string): Promise<ChatNumbers>;
-  /** Resolves to how many messages were new. */
-  addMessages(id: string, newer: ParsedChat, since: number): Promise<number>;
+  /** Adds what isn't here yet from another export of the same chat. Resolves to how many messages that was. */
+  addMessages(id: string, more: ParsedChat): Promise<number>;
   deleteChat(id: string): Promise<void>;
   order(chat: string, order: NewOrder): Promise<string>;
   getReport(id: string): Promise<ReportView>;

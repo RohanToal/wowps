@@ -45,7 +45,21 @@ export interface ParsedChat {
   messages: RawMessage[];
   /** Set when the export says which side is the uploader (iMessage does). */
   me?: string;
+  holes?: Hole[];
+  cut?: Cut;
 }
+
+/** A stretch between two exports that neither of them covers, from the last message before it to the first one after. */
+export type Hole = [from: number, to: number];
+
+/** Why some of the chat may be missing, when there's a sign that it is. */
+export type Cut =
+  /** The app stops exporting at about this many messages. */
+  | { why: "most"; most: number }
+  /** The chat is split over several files, and this one wasn't there. */
+  | { why: "part"; file: string }
+  /** It covers one year, which is all that is exported unless you ask for more. */
+  | { why: "year" };
 
 export interface Person {
   id: number;
@@ -69,4 +83,6 @@ export interface Chat {
   /** Person id of the uploader. */
   me: number;
   messages: Message[];
+  holes?: Hole[];
+  cut?: Cut;
 }

@@ -1,16 +1,50 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { CAST } from "../../engine/birds";
 import { isNumber, likelySame, mergePeople, splitPerson, type Draft } from "../../engine/people";
-import { thousands } from "../../engine/stats";
+import { shortDate, thousands } from "../../engine/stats";
 import type { ParsedChat } from "../../engine/types";
 import { Stamp } from "../bits";
+import { Gaps } from "../Gaps";
+import { listNames } from "../Letter";
 
 const FIRST = 12;
 
+/** What came out of the file, and whether that seems to be all of it. */
+export function Held({ parsed: { source, messages, cut, holes }, leftOut, onMore, children }: {
+  parsed: ParsedChat;
+  /** Names of files that were picked as well and couldn't be used. */
+  leftOut: string[];
+  onMore?: () => void;
+  children?: ReactNode;
+}) {
+  const [from, to] = [messages[0], messages[messages.length - 1]].map((m) => shortDate(m.at));
+  return (
+    <section className="held">
+      <p>
+        <b>{thousands(messages.length)} messages</b>
+        {from === to ? ` from ${from}` : `, ${from} to ${to}`}
+      </p>
+      {children}
+      <Gaps source={source} cut={cut} holes={holes} />
+      {leftOut.length > 0 && (
+        <p>
+          No chat could be read in {listNames(leftOut)}, so {leftOut.length === 1 ? "that was" : "those were"} left out.
+        </p>
+      )}
+      {onMore && (
+        <button type="button" className={cut || holes ? "btn small" : "text-btn"} onClick={onMore}>
+          Add more of this chat
+        </button>
+      )}
+    </section>
+  );
+}
+
 /** Fix names, join up duplicates, and say which one is you. */
-export function People({ parsed, people, me, onChange, onDone }: {
+export function People({ held, parsed, people, me, onChange, onDone }: {
+  held: ReactNode;
   parsed: ParsedChat;
   people: Draft[];
   me: Draft | null;
@@ -48,6 +82,7 @@ export function People({ parsed, people, me, onChange, onDone }: {
     <>
       <h1>{people.length === 2 ? "Which one is you?" : "Who’s who?"}</h1>
       <p className="lead">Fix any names that look wrong. Frank uses them as they are.</p>
+      {held}
 
       {ask && (
         <div className="same" role="status">

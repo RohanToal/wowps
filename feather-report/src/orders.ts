@@ -2,8 +2,10 @@ import { allAsks, askedFor, FEWEST_CHATS, isFollowUp, readAnswers, sayAnswer, sc
 import { asText, type ReportDoc } from "./engine/markup";
 import { chatNames, joined, type Material } from "./engine/material";
 import type { Moment } from "./engine/moments";
-import type { Order, Past } from "./engine/prompts";
-import type { Chat, ChatKind } from "./engine/types";
+import { addMore } from "./engine/people";
+import type { Order, Past, Seen } from "./engine/prompts";
+import type { Chat, ChatKind, ParsedChat } from "./engine/types";
+import { MOST_MESSAGES } from "./engine/wire";
 import { isWriter } from "./engine/writers";
 import { Problem, type Mutter, type ReportSummary } from "./shared";
 
@@ -18,6 +20,8 @@ export interface PlacedOrder extends Order {
   /** Which of the people is the reader. */
   me: number;
   total: number;
+  /** When the last message was sent. Only for a single chat. */
+  until?: number;
   /** Names of the chats, when more than one was read. */
   chats?: string[];
 }
@@ -30,7 +34,7 @@ export function requestFrom(order: Order & { asked: string }, chats: Chat[]): Pl
     people: chat.people.map((p) => p.name),
     me: chat.me,
     total: chat.messages.length,
-    ...(parts.length > 1 && { chats: parts.map((p) => p.name) }),
+    ...(parts.length > 1 ? { chats: parts.map((p) => p.name) } : { until: chat.messages[chat.messages.length - 1].at }),
   };
 }
 
@@ -71,11 +75,9 @@ export function muttersFor({ chat }: Material, moments: Moment[], written: strin
 }
 
 /** A report ordered before this one, about the same chat or chats and no others. */
-export interface Earlier {
+export interface Earlier extends Seen {
   order: Order;
   asked: string;
-  /** How many messages it was written from. */
-  total: number;
   counted: boolean;
   /** Null while it isn't finished. */
   doc: ReportDoc | null;
@@ -92,11 +94,21 @@ export function pastOf(earlier: Earlier[], ai: boolean): Past {
     ...(order.answers ?? []).filter((a) => a.lasting).map((a) => `${a.question} ${sayAnswer(a)}`),
     order.context ?? "",
   ]);
+  const latest = finished[finished.length - 1];
   return {
     reports: finished.slice(-MOST_REREAD).map(({ asked, doc }) => ({ title: doc!.title, asked, text: asText(doc!, "").slice(0, LONGEST_REPORT) })),
     told: [...new Set(told)].filter(Boolean).slice(-MOST_TOLD),
-    read: finished[finished.length - 1]?.total ?? null,
+    read: latest ? { total: latest.total, until: latest.until } : null,
   };
+}
+
+/** A chat with what another export of it has besides. */
+export function withMore(chat: Chat, more: ParsedChat): { chat: Chat; added: number } {
+  const result = addMore(chat, more);
+  if (!result) throw new Problem("other-chat", `That file doesn't seem to be ${chat.title}. Pick an export of the same chat.`);
+  if (!result.added) throw new Problem("nothing-new", "Everything in that file is already here.");
+  if (result.chat.messages.length > MOST_MESSAGES) throw new Problem("too-long", "Together that's over a million messages, and that's more than fits here.");
+  return result;
 }
 
 /** Questions that finished reports left open, newest first. */

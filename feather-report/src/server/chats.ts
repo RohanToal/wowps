@@ -1,8 +1,7 @@
 import type { InValue, Row } from "@libsql/client";
-import type { ParsedChat, Chat, ChatKind, Person, Source } from "../engine/types";
-import { addNewer } from "../engine/people";
+import type { ParsedChat, Chat, ChatKind, Cut, Hole, Person, Source } from "../engine/types";
 import { measure } from "../engine/stats";
-import { openQuestions, pastOf } from "../orders";
+import { openQuestions, pastOf, withMore } from "../orders";
 import { Problem, type ChatDetail, type ChatNumbers, type ChatSummary } from "../shared";
 import { all, one, run, together } from "./db";
 import { earlierReports, summaries } from "./reports";
@@ -22,6 +21,8 @@ interface About {
   me?: number;
   from?: number;
   to?: number;
+  holes?: Hole[];
+  cut?: Cut;
 }
 
 type Body = Chat["messages"];
@@ -35,6 +36,8 @@ const about = (chat: Chat): About => ({
   me: chat.me,
   from: chat.messages[0].at,
   to: chat.messages[chat.messages.length - 1].at,
+  holes: chat.holes,
+  cut: chat.cut,
 });
 
 const openAbout = (row: Row) => unseal<About>(`chat:${row.id}:about`, row.about);
@@ -71,6 +74,8 @@ export async function openChat(id: string, owner?: string): Promise<Chat> {
     people: a.people,
     me: a.me!,
     messages: unseal<Body>(`chat:${id}:body`, row.body),
+    holes: a.holes,
+    cut: a.cut,
   };
 }
 
@@ -121,6 +126,8 @@ export async function describeChat(id: string, owner: string): Promise<ChatDetai
     me: a.me ?? 0,
     from: a.from ?? 0,
     to: a.to ?? 0,
+    holes: a.holes ?? [],
+    cut: a.cut ?? null,
   };
 }
 
@@ -129,10 +136,8 @@ export async function chatNumbers(id: string, owner: string): Promise<ChatNumber
   return { title: chat.title, kind: chat.kind, people: chat.people, me: chat.me, stats: measure(chat) };
 }
 
-export async function addMessages(id: string, owner: string, newer: ParsedChat): Promise<{ added: number }> {
-  const before = await openChat(id, owner);
-  const { chat, added } = addNewer(before, newer);
-  if (added === 0) throw new Problem("nothing-new", "There is nothing in that file newer than what is already here.");
+export async function addMessages(id: string, owner: string, more: ParsedChat): Promise<{ added: number }> {
+  const { chat, added } = withMore(await openChat(id, owner), more);
   await run(
     "UPDATE chats SET about = ?, body = ? WHERE id = ? AND owner = ?",
     seal(`chat:${id}:about`, about(chat)),

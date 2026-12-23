@@ -108,7 +108,7 @@ export async function openMessagesDb(db: Blob, wal?: Blob): Promise<Conversation
       title: t.title,
       count: t.count,
       last: t.last,
-      open: () => readThread(file, t.title, t.chats, handles),
+      open: () => readThread(file, t.title, t.chats, handles, new Set([...t.chats].flatMap((c) => [...(members.get(c) ?? [])]))),
     }));
 }
 
@@ -117,7 +117,10 @@ async function readThread(
   title: string,
   chats: Set<number>,
   handles: Map<number, string>,
+  members: Set<string>,
 ): Promise<ParsedChat> {
+  // Some messages don't say who sent them. With only one other person in the chat, that's no mystery.
+  const other = members.size === 1 ? [...members][0] : "Unknown sender";
   const wanted = new Set<number>();
   await file.scan("chat_message_join", ["chat_id", "message_id"], ([chat, message]) => {
     if (chats.has(Number(chat))) wanted.add(Number(message));
@@ -152,8 +155,7 @@ async function readThread(
     if (!wanted.has(Number(id))) return;
     if (Number(item ?? 0) !== 0) return; // someone joined, left or renamed the group
     if (Number(reaction ?? 0) >= 1000) return; // tapbacks are rows too
-    const from = mine === 1 ? ME : handles.get(Number(handle));
-    if (!from) return;
+    const from = mine === 1 ? ME : (handles.get(Number(handle)) ?? other);
     let body = typeof text === "string" ? text : archive instanceof Uint8Array ? textFromArchive(archive) : "";
     body = body.replace(/[\ufffc\ufffd]/g, "").trim();
     let kind: MessageKind = "text";

@@ -9,6 +9,7 @@ import { Catalogue } from "./Catalogue";
 import { ReportRows, timeLeft } from "./Chats";
 import { KIND_BIRDS } from "./Landing";
 import { listNames } from "./Letter";
+import { More } from "./More";
 import { useNav } from "./nav";
 import { NothingHere } from "./ReportScreen";
 import { appName } from "./setup/guides";
@@ -67,6 +68,14 @@ export function ChatScreen({ id }: { id: string }) {
           )}
         </div>
       </div>
+
+      {chat.expires && (
+        <details>
+          <summary>{chat.cut || chat.holes.length ? "Some of this chat may be missing" : "Add more messages"}</summary>
+          <p>Add another export of this chat, newer or older. Only what isn’t here yet is added, and the next report reads all of it.</p>
+          <More chat={chat} onAdded={load} />
+        </details>
+      )}
 
       {chat.reports.length > 0 && (
         <section className="chat-card">

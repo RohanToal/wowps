@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { FOLLOW_UP_IDS } from "@/engine/followups";
 import { SAMPLES, sampleChat } from "@/engine/samples";
-import { pack, packNewer, unpack, unpackNewer } from "@/engine/wire";
+import { pack, packMore, unpack, unpackMore } from "@/engine/wire";
 import { addMessages, chatNumbers, deleteChat, describeChat, listChats, openChat, saveChat, tidy } from "@/server/chats";
 import { closeDb, one, run } from "@/server/db";
 import { writeReport } from "@/server/desk";
@@ -422,26 +422,49 @@ describe("deleting", () => {
   });
 });
 
-describe("newer messages", () => {
-  it("are added to the chat, and only the new ones", async () => {
-    const { owner, chatId } = await start();
-    const last = chat.messages.at(-1)!.at;
-    const newer = unpackNewer(
-      packNewer(
-        {
-          source: "whatsapp",
-          title: null,
-          messages: [
-            { at: last, from: "Eli", text: chat.messages.at(-1)!.text, kind: "text" },
-            { at: last + 60_000, from: "Nora", text: "where's the flour", kind: "text" },
-          ],
-        },
-        last,
+describe("another export of the same chat", () => {
+  const [first, last] = [chat.messages[0].at, chat.messages.at(-1)!.at];
+  const exported = (...extra: [at: number, from: string, text: string][]) =>
+    unpackMore(
+      JSON.parse(
+        JSON.stringify(
+          packMore({
+            source: "whatsapp",
+            title: chat.title,
+            messages: [
+              ...chat.messages.map(({ who, ...m }) => ({ ...m, from: chat.people[who].aliases[0] })),
+              ...extra.map(([at, from, text]) => ({ at, from, text, kind: "text" as const })),
+            ],
+          }),
+        ),
       ),
     );
-    expect(await addMessages(chatId, owner, newer)).toEqual({ added: 1 });
-    expect((await describeChat(chatId, owner)).total).toBe(194);
-    expect(await code(addMessages(chatId, owner, newer))).toBe("nothing-new");
+
+  it("adds what is new at either end, and only that", async () => {
+    const { owner, chatId } = await start();
+    const more = exported([last + 60_000, "Nora", "where's the flour"], [first - 86_400_000, "Eli", "is this the right number"]);
+    expect(await addMessages(chatId, owner, more)).toEqual({ added: 2 });
+    expect(await describeChat(chatId, owner)).toMatchObject({ total: 195, from: first - 86_400_000, to: last + 60_000 });
+    expect(await code(addMessages(chatId, owner, more))).toBe("nothing-new");
+    const other = { ...more, title: "Sam", messages: more.messages.map((m) => ({ ...m, from: m.from === "Eli" ? "Sam" : m.from, text: `${m.text} in another chat altogether` })) };
+    expect(await code(addMessages(chatId, owner, other))).toBe("other-chat");
+  });
+
+  it("doesn't pass off older messages as news", async () => {
+    const { owner, chatId } = await start();
+    await writeReport(await orderReport(owner, chatId, order, "a"));
+    await addMessages(chatId, owner, exported([last + 60_000, "Nora", "where's the flour"], [first - 86_400_000, "Eli", "is this the right number"]));
+    await writeReport(await orderReport(owner, chatId, { ...order, about: "since" }, "a"));
+    const sent = stub.requests.filter((r) => r.stream).at(-1)!;
+    expect(JSON.stringify(sent)).toContain("1 message has come in since, from #195 on");
+  });
+
+  it("carries along where messages are missing", async () => {
+    const holes: [number, number][] = [[first, chat.messages[1].at]];
+    const owner = await newOwner();
+    const id = await saveChat(owner, unpack(JSON.parse(JSON.stringify(pack({ ...chat, holes })))));
+    expect((await openChat(id, owner)).holes).toEqual(holes);
+    expect(() => unpack({ ...pack(chat), holes: [[2, 1]] })).toThrow();
   });
 });
 
