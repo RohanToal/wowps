@@ -5,6 +5,8 @@ import type { NewOrder } from "@/shared";
 import type { Backend } from "@/ui/backend";
 import type { Sample } from "../preview/claude";
 import { hrefOf, nameOf } from "../preview/places";
+import { longChat } from "./helpers";
+import { isReading, notesOn, numbersIn } from "./stub-claude";
 
 const [love, quiz] = SAMPLES;
 const chat = sampleChat(love);
@@ -14,10 +16,19 @@ const order: NewOrder = { writer: "frank", language: "English", context: "" };
 const asked: { input: string; options: { signal?: AbortSignal; modelTier?: string; cache?: boolean } }[] = [];
 let answer: (onText: (text: string) => void, signal?: AbortSignal) => Promise<{ text: string; truncated: boolean }>;
 let notes: () => unknown;
+/** What it does when it's asked to take notes on part of a long chat. */
+let takeNotes: (input: string, signal?: AbortSignal) => Promise<{ text: string; truncated: boolean }>;
+let busy = { now: 0, most: 0 };
 const sample: Sample = Object.assign(
   async (input: string, options: Parameters<Sample>[1] = {}) => {
     asked.push({ input, options });
-    return answer((text) => options.onText?.({ text }), options.signal);
+    busy.most = Math.max(busy.most, ++busy.now);
+    try {
+      if (isReading(input)) return await takeNotes(input, options.signal);
+      return await answer((text) => options.onText?.({ text }), options.signal);
+    } finally {
+      busy.now--;
+    }
   },
   { json: async () => notes() },
 );
@@ -31,6 +42,12 @@ beforeEach(async () => {
     return { text: love.report, truncated: false };
   };
   notes = () => ({ notes: [] });
+  takeNotes = async (input) => {
+    await new Promise((done) => setTimeout(done, 2));
+    return { text: notesOn(input), truncated: false };
+  };
+  busy = { now: 0, most: 0 };
+  delete sample.limits;
   globalThis.claude = { use: async () => sample };
   // What it remembers about being refused lasts as long as the page, so every test gets a new page.
   vi.resetModules();
@@ -80,13 +97,113 @@ describe("the preview, without a server", () => {
     }
   });
 
-  it("keeps to what the page may send at once", async () => {
-    const line = "그래서 내가 그날 무슨 일이 있었는지 다시 한번 이야기해 볼게, 정말 중요한 얘기니까 끝까지 들어 줘. ".repeat(6);
-    const long = { ...chat, messages: Array.from({ length: 9000 }, (_, i) => ({ who: i % 2, at: Date.UTC(2025, 0, 1) + i * 3_600_000, text: line + i, kind: "text" as const })) };
-    await finished(await backend.order(await backend.saveChat(long), order));
-    const size = new TextEncoder().encode(asked[0].input).length;
-    expect(size).toBeLessThan(256 * 1024);
-    expect(size).toBeGreaterThan(150 * 1024);
+  describe("with a chat too long for one request", () => {
+    const upTo = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
+    const readings = () => asked.filter((a) => isReading(a.input));
+    const read = () => readings().flatMap((a) => numbersIn(a.input)).sort((a, b) => a - b);
+    const size = (text: string) => new TextEncoder().encode(text).length;
+
+    it("reads every message, two parts at a time, and never sends more than the page may", async () => {
+      const long = longChat(40_000);
+      const view = await finished(await backend.order(await backend.saveChat(long), order));
+      expect(read()).toEqual(upTo(40_000));
+      expect(busy.most).toBe(2);
+      for (const { input } of asked) expect(size(input)).toBeLessThan(256 * 1024);
+      expect(new Set(readings().map((a) => a.options.modelTier))).toEqual(new Set(["default"]));
+      const written = asked.filter((a) => !isReading(a.input));
+      expect(written).toHaveLength(1);
+      expect(written[0].options.modelTier).toBe("complex");
+      expect(written[0].input.match(/<notes part=/g)).toHaveLength(readings().length);
+      expect(view).toMatchObject({ status: "done", messageCount: 40_000, progress: null, doc: { read: { parts: readings().length, missed: [] } } });
+    });
+
+    it("does so for messages in any script, and when it may send less than usual", async () => {
+      const line = "그래서 내가 그날 무슨 일이 있었는지 다시 한번 이야기해 볼게, 정말 중요한 얘기니까 끝까지 들어 줘 🙏🏽. ".repeat(6);
+      const long = { ...chat, messages: Array.from({ length: 3000 }, (_, i) => ({ who: i % 2, at: Date.UTC(2025, 0, 1) + i * 3_600_000, text: line + i, kind: "text" as const })) };
+      sample.limits = async () => ({ maxPromptBytes: 128 * 1024 });
+      await finished(await backend.order(await backend.saveChat(long), order));
+      expect(read()).toEqual(upTo(3000));
+      for (const n of [1, 1500, 3000]) expect(readings().some((a) => a.input.includes(`${line}${n - 1}\n`))).toBe(true);
+      for (const { input } of asked) expect(size(input)).toBeLessThan(128 * 1024);
+    });
+
+    it("reads it all again for every follow-up, with that question in mind", async () => {
+      const chatId = await backend.saveChat(longChat(9000));
+      await finished(await backend.order(chatId, order));
+      asked.length = 0;
+      await finished(await backend.order(chatId, { ...order, about: "question", answers: [{ ask: "question", picks: [], words: "Who is always late?" }] as never }));
+      expect(read()).toEqual(upTo(9000));
+      for (const { input } of readings()) expect(input).toContain("Who is always late?");
+    });
+
+    it("says how far it has got", async () => {
+      const waiting: (() => void)[] = [];
+      takeNotes = (input) => new Promise((done) => waiting.push(() => done({ text: notesOn(input), truncated: false })));
+      const id = await backend.order(await backend.saveChat(longChat(20_000)), order);
+      const progress = async () => (await backend.getReport(id)).progress;
+      await vi.waitFor(() => expect(waiting).toHaveLength(2));
+      expect(await progress()).toEqual({ read: 0, until: 0 });
+      // The second part is done before the first: it counts, but nobody has got that far yet.
+      waiting[1]();
+      await vi.waitFor(async () => expect((await progress())!.read).toBeGreaterThan(3000));
+      expect((await progress())!.until).toBe(0);
+      waiting[0]();
+      await vi.waitFor(async () => expect((await progress())!.until).toBeGreaterThan(0));
+      let next = 2;
+      await vi.waitFor(async () => {
+        while (next < waiting.length) waiting[next++]();
+        expect((await backend.getReport(id)).status).toBe("done");
+      });
+    });
+
+    it("goes on where it stopped, also after the page was closed", async () => {
+      const chatId = await backend.saveChat(longChat(30_000));
+      let left = 3;
+      takeNotes = async (input) => (left-- > 0 ? { text: notesOn(input), truncated: false } : Promise.reject({ code: "rate_limited", reason: "usage_limit" }));
+      const id = await backend.order(chatId, order);
+      const stopped = await finished(id);
+      expect(stopped).toMatchObject({ status: "failed", problem: expect.stringContaining("limit of your Claude plan") });
+      const before = stopped.progress!.read;
+      expect(before).toBeGreaterThan(9000);
+      asked.length = 0;
+      left = Infinity;
+      await backend.retry(id);
+      const view = await finished(id);
+      expect(view.status).toBe("done");
+      expect(readings().flatMap((a) => numbersIn(a.input))).toHaveLength(30_000 - before);
+      expect(asked.at(-1)!.input.match(/<notes part=/g)).toHaveLength(view.doc!.read!.parts);
+    });
+
+    it("says what Claude wouldn't read, and can be ordered again as a new report", async () => {
+      takeNotes = async (input) => (/^#10000 /m.test(input) ? Promise.reject({ code: "refused" }) : { text: notesOn(input), truncated: false });
+      const chatId = await backend.saveChat(longChat(20_000));
+      const id = await backend.order(chatId, order);
+      const view = await finished(id);
+      expect(view.status).toBe("done");
+      expect(view.doc!.read!.missed).toHaveLength(1);
+      takeNotes = async (input) => ({ text: notesOn(input), truncated: false });
+      const again = await backend.again(id);
+      expect((await finished(again)).doc!.read!.missed).toEqual([]);
+      expect((await backend.getChat(chatId)).reports.map((r) => r.id)).toEqual([id, again]);
+    });
+
+    it("stops reading when the report is deleted", async () => {
+      takeNotes = (_, signal) => new Promise((_done, fail) => signal!.addEventListener("abort", () => fail({ code: "cancelled" })));
+      const id = await backend.order(await backend.saveChat(longChat(30_000)), order);
+      await vi.waitFor(() => expect(asked).toHaveLength(2));
+      await backend.deleteReport(id);
+      await new Promise((r) => setTimeout(r, 30));
+      expect(asked).toHaveLength(2);
+      expect(await why(backend.getReport(id))).toBe("no-report");
+    });
+
+    it("keeps to two requests at a time with two reports on the go", async () => {
+      const chatId = await backend.saveChat(longChat(20_000));
+      const ids = [await backend.order(chatId, order), await backend.order(chatId, { ...order, writer: "margot" })];
+      for (const id of ids) expect((await finished(id)).status).toBe("done");
+      expect(busy.most).toBe(2);
+      expect(read()).toHaveLength(40_000);
+    });
   });
 
   it("counts instead when Claude isn't there", async () => {

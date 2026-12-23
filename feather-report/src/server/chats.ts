@@ -175,6 +175,12 @@ export async function tidy(now = Date.now()): Promise<{ emptied: number; removed
     const args: InValue[] = [seal(`chat:${row.id}:about`, { title, kind, source, total } satisfies About), String(row.id)];
     await run("UPDATE chats SET body = NULL, about = ? WHERE id = ?", ...args);
   }
+  // Notes on a chat, left behind by a report that never got finished, go when the messages do.
+  await run(
+    `UPDATE reports SET reading = NULL WHERE reading IS NOT NULL AND EXISTS (
+       SELECT 1 FROM readings JOIN chats ON chats.id = readings.chat WHERE readings.report = reports.id AND chats.body IS NULL
+     )`,
+  );
   await run("DELETE FROM sessions WHERE expires < ?", now);
   await run("DELETE FROM codes WHERE expires < ?", now);
   await run("DELETE FROM uses WHERE day < ?", Math.floor(now / DAY) - 2);

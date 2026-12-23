@@ -22,9 +22,8 @@ import {
 import { asText, assemble } from "@/engine/markup";
 import { chatNames, distinct, gather } from "@/engine/material";
 import { momentsIn } from "@/engine/moments";
-import { NO_PAST, reportPrompt, type Order, type Past } from "@/engine/prompts";
+import { NO_PAST, readingPrompt, reportPrompt, type Order, type Past } from "@/engine/prompts";
 import { SAMPLES, sampleChat } from "@/engine/samples";
-import { transcribeAll } from "@/engine/select";
 import type { Chat, ChatKind } from "@/engine/types";
 import { WRITERS, type WriterId } from "@/engine/writers";
 import { openQuestions, pastOf, readOrder, type Earlier } from "@/orders";
@@ -215,11 +214,10 @@ describe.each(Object.entries(chats))("every report about a chat between %s", (_,
 
   it.each(FOLLOW_UP_IDS)("%s, as it is asked of the AI", (about) => {
     const source = material(about);
-    const transcripts = transcribeAll(source.parts, 60_000);
     const from = pickable(chat, chatNames(about === "across" ? [chat, other] : [chat]));
     for (const p of [NO_PAST, past]) {
       const answers = answerAll(allAsks(about, sceneOf(chat, p.read !== null)), from);
-      const prompt = reportPrompt(source, transcripts, { writer: "bruce", language: "Deutsch", about, answers }, p);
+      const prompt = reportPrompt(source, { writer: "bruce", language: "Deutsch", about, answers }, p);
       const text = `${prompt.system}\n${prompt.user}`;
       expect(text).not.toMatch(/undefined|NaN|\[object/);
       expect(text).toContain("Bruce");
@@ -230,6 +228,15 @@ describe.each(Object.entries(chats))("every report about a chat between %s", (_,
       }
       expect(prompt.user.includes("It said things.")).toBe(p === past);
       expect(prompt.user.includes("Eli is my cousin")).toBe(p === past);
+
+      // Whoever only takes notes, on a chat too long for one go, has to know what they're looking for as well.
+      const notes = readingPrompt(source, { writer: "bruce", language: "Deutsch", about, answers }, p, [3, 40], { part: 2, of: 5, words: 1200, marks: 9 });
+      expect(`${notes.system}\n${notes.user}`).not.toMatch(/undefined|NaN|\[object/);
+      expect(notes.user).toContain("This is part 2 of 5: messages #4 to #40");
+      expect(notes.user).toContain("at most 1,200 words, then mark up to 9 passages");
+      expect(notes.user).not.toMatch(/^#(3|41) /m);
+      for (const a of answers) for (const part of [...a.picks, a.words]) expect(notes.user).toContain(part);
+      expect(notes.user.includes("Eli is my cousin")).toBe(p === past);
     }
   });
 });
@@ -239,7 +246,7 @@ describe("staying or going, when they don't feel safe", () => {
   const order = (safe: string): Order => ({ writer: "frank", language: "English", about: "stay", answers: readAnswers([{ ask: "safe", picks: [safe] }], asks, pickable(two)) });
   it("changes what the writer is told", () => {
     const source = gather([two]);
-    const asked = (safe: string) => reportPrompt(source, transcribeAll(source.parts, 60_000), order(safe)).user;
+    const asked = (safe: string) => reportPrompt(source, order(safe)).user;
     for (const safe of ["No", "Not always"]) expect(asked(safe)).toContain("Don't weigh staying against leaving");
     for (const safe of ["Yes", "I’d rather not say"]) expect(asked(safe)).toContain("You don't get a vote");
   });
@@ -288,7 +295,7 @@ describe("several chats read together", () => {
   });
 
   it("gives the writer each chat under its own name, and the figures side by side", () => {
-    const { user } = reportPrompt(source, transcribeAll(source.parts, 60_000), { writer: "frank", language: "English", about: "across", answers: [] });
+    const { user } = reportPrompt(source, { writer: "frank", language: "English", about: "across", answers: [] });
     for (const p of source.parts) expect(user).toContain(p.name);
     expect(user).toContain("<side_by_side>");
     expect(momentsIn(source).length).toBeGreaterThanOrEqual(4);

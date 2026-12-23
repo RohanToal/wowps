@@ -29,7 +29,7 @@ const draw = (page: ReactNode) =>
 
 const [love, quiz] = SAMPLES;
 const doc = sampleDoc(love);
-const features: Features = { ai: true, mail: true, keepDays: 7, keepHoursUnused: 48, local: false };
+const features: Features = { ai: true, mail: true, keepDays: 7, keepHoursUnused: 48, local: false, long: { from: 23_000, part: 3500 } };
 const view = (changes: Partial<ReportView> = {}): ReportView => ({
   id: "abc",
   chatIds: ["chat"],
@@ -45,8 +45,9 @@ const view = (changes: Partial<ReportView> = {}): ReportView => ({
   kind: "love",
   chatGone: false,
   unsafe: false,
-  doc,
+  doc: { ...doc, read: { parts: 1, missed: [] } },
   mutters: [],
+  progress: null,
   problem: null,
   people: ["Nora", "Eli"],
   me: 0,

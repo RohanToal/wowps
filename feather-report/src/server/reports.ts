@@ -1,6 +1,10 @@
 import type { Row } from "@libsql/client";
 import { feelsUnsafe, MOST_CHATS } from "../engine/followups";
 import type { ReportDoc } from "../engine/markup";
+import type { Notes, Order } from "../engine/prompts";
+import type { Progress } from "../engine/reading";
+import { chatTokens } from "../engine/transcript";
+import type { Chat } from "../engine/types";
 import { WRITERS } from "../engine/writers";
 import { pastOf, PROBLEMS, readOrder, requestFrom, summaryOf, type Earlier, type PlacedOrder } from "../orders";
 import { Problem, type Mutter, type ReportStatus, type ReportSummary, type ReportView } from "../shared";
@@ -14,9 +18,18 @@ import { settings } from "./settings";
 export const STALE = 90_000;
 export const MOST_TRIES = 4;
 const MOST_AT_ONCE = 5;
+/** What a chat of this many tokens costs to read, counts as one report towards what the site can do in a day. */
+const ONE_REPORT = 500_000;
 
 export const openRequest = (row: Row) => unseal<PlacedOrder>(`report:${row.id}:request`, row.request);
 const openDoc = (row: Row) => (row.doc ? unseal<ReportDoc>(`report:${row.id}:doc`, row.doc) : null);
+
+/** How far somebody has got with a chat that is read in parts. It's gone once the report is there. */
+export interface Reading extends Progress {
+  notes: Notes[];
+}
+export const sealReading = (id: string, reading: Reading) => seal(`report:${id}:reading`, reading);
+export const openReading = (row: Row) => (row.reading ? unseal<Reading>(`report:${row.id}:reading`, row.reading) : null);
 const openMutters = (row: Row) => (row.mutters ? unseal<Mutter[]>(`report:${row.id}:mutters`, row.mutters) : []);
 
 const KEY_PROBLEM = (name: string) => `${name} can't get to the desk. Whoever runs this site needs to check its Claude API key or credit.`;
@@ -45,28 +58,49 @@ export async function chatsRead(report: string): Promise<string[]> {
 }
 
 export async function orderReport(owner: string, chatId: string, input: Record<string, unknown>, address: string): Promise<string> {
-  const s = settings();
-  const now = Date.now();
-  const busy = await one(
-    "SELECT COUNT(*) AS n FROM reports WHERE owner = ? AND status IN ('waiting', 'writing') AND beat > ?",
-    owner,
-    now - STALE,
-  );
-  if (Number(busy?.n) >= MOST_AT_ONCE) {
-    throw new Problem("busy", "Five reports are already being written for you. Let one of them finish.", 429);
-  }
-
+  await notTooMany(owner);
   const others = input.about === "across" && Array.isArray(input.with) ? input.with.filter((id) => typeof id === "string") : [];
   const ids = [...new Set<string>([chatId, ...others])];
   if (ids.length > MOST_CHATS) throw new Problem("many-chats", "Five chats is the most that can be read together.");
   const chats = await Promise.all(ids.map((id) => openChat(id, owner)));
-  const order = readOrder(input, chats, pastOf(await earlierReports(ids), s.ai).read !== null);
+  return place(owner, ids, chats, readOrder(input, chats, pastOf(await earlierReports(ids), settings().ai).read !== null), address);
+}
 
+/** Orders a finished report once more, as a new one. The old one stays. */
+export async function orderAgain(owner: string, id: string, address: string): Promise<string> {
+  const row = await one("SELECT * FROM reports WHERE id = ? AND owner = ?", id, owner);
+  if (!row) throw NOT_FOUND();
+  await notTooMany(owner);
+  const ids = await chatsRead(id);
+  const { writer, language, about, answers, context, asked } = openRequest(row);
+  return place(owner, ids, await Promise.all(ids.map((c) => openChat(c, owner))), { writer, language, about, answers, context, asked }, address);
+}
+
+async function notTooMany(owner: string): Promise<void> {
+  const busy = await one(
+    "SELECT COUNT(*) AS n FROM reports WHERE owner = ? AND status IN ('waiting', 'writing') AND beat > ?",
+    owner,
+    Date.now() - STALE,
+  );
+  if (Number(busy?.n) >= MOST_AT_ONCE) {
+    throw new Problem("busy", "Five reports are already being written for you. Let one of them finish.", 429);
+  }
+}
+
+async function place(owner: string, ids: string[], chats: Chat[], order: Order & { asked: string }, address: string): Promise<string> {
+  const s = settings();
+  const now = Date.now();
   if (s.ai) {
     await spend([
       { key: `owner:${owner}`, most: s.visitorDaily, message: `That's ${s.visitorDaily} reports today, which is as many as one person gets. Come back tomorrow.` },
       { key: `address:${digest(address)}`, most: s.addressDaily, message: "Too many reports have been ordered from your network today. Come back tomorrow." },
-      { key: "everyone", most: s.totalDaily, message: "Every report this site can write in a day has been written. Come back tomorrow." },
+      {
+        key: "everyone",
+        most: s.totalDaily,
+        message: "Every report this site can write in a day has been written. Come back tomorrow.",
+        // Every message gets read, so a very long chat costs as much as several ordinary ones.
+        uses: Math.ceil(chats.reduce((n, c) => n + chatTokens(c), 0) / ONE_REPORT),
+      },
     ]);
   }
   const id = newId();
@@ -74,7 +108,7 @@ export async function orderReport(owner: string, chatId: string, input: Record<s
     [
       "INSERT INTO reports (id, chat, owner, created, status, beat, counted, request) VALUES (?, ?, ?, ?, 'waiting', ?, ?, ?)",
       id,
-      chatId,
+      ids[0],
       owner,
       now,
       now,
@@ -138,6 +172,7 @@ export async function viewReport(id: string, owner: string | null): Promise<{ vi
 
   const request = openRequest(row);
   const doc = openDoc(row);
+  const reading = mine ? openReading(row) : null;
   const { name } = WRITERS[request.writer];
   return {
     needsHelp: stale && row.status !== "failed",
@@ -149,6 +184,7 @@ export async function viewReport(id: string, owner: string | null): Promise<{ vi
       counted: Boolean(Number(row.counted)),
       doc,
       mutters: row.status === "done" || !mine ? [] : openMutters(row),
+      progress: reading && { read: reading.read, until: reading.until },
       people: request.people,
       me: request.me,
       messageCount: request.total,

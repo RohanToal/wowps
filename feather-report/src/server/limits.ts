@@ -10,9 +10,11 @@ export interface Limit {
   key: string;
   most: number;
   message: string;
+  /** How much of it this takes. 1 when it isn't given. */
+  uses?: number;
 }
 
-/** Counts one use against every limit, or none of them if any is used up. */
+/** Counts a use against every limit, or against none of them if any is used up. */
 export async function spend(limits: Limit[]): Promise<void> {
   const day = today();
   const marks = limits.map(() => "?").join(", ");
@@ -23,8 +25,8 @@ export async function spend(limits: Limit[]): Promise<void> {
   }
   await (await db()).batch(
     limits.map((l) => ({
-      sql: "INSERT INTO uses (key, day, count) VALUES (?, ?, 1) ON CONFLICT (key, day) DO UPDATE SET count = count + 1",
-      args: [l.key, day],
+      sql: "INSERT INTO uses (key, day, count) VALUES (?, ?, ?) ON CONFLICT (key, day) DO UPDATE SET count = count + excluded.count",
+      args: [l.key, day, l.uses ?? 1],
     })),
     "write",
   );

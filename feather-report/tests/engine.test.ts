@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { asText, assemble, curly } from "@/engine/markup";
 import { gather } from "@/engine/material";
 import { addNewer, buildChat, likelySame, listPeople, mergePeople, splitPerson } from "@/engine/people";
-import { roughTokens, transcribe } from "@/engine/select";
+import { transcript } from "@/engine/transcript";
 import { facts } from "@/engine/facts";
 import { DAY, duration, measure } from "@/engine/stats";
 import type { Chat, MessageKind, ParsedChat } from "@/engine/types";
@@ -101,36 +101,21 @@ describe("stats", () => {
 });
 
 describe("transcripts", () => {
-  const big = chatOf(
-    Array.from({ length: 6000 }, (_, i) => [
-      new Date(utc("2024-01-01T09:00") + i * 3 * 3_600_000).toISOString().slice(0, 16),
-      i % 2,
-      i % 500 === 3 ? "I need to talk to you, honestly I'm so sorry 😭" : `message number ${i} about nothing much`,
-    ]),
-  );
-  it("keeps a short chat whole", () => {
-    const small = chatOf([
-      ["2026-01-05T09:00", 0, "hello"],
-      ["2026-01-05T09:01", 1, "two\nlines"],
-      ["2026-01-05T09:20", 1, "", "voice"],
-    ]);
-    expect(transcribe(small, 1000)).toEqual({
-      text: "== Mon 5 Jan 2026\n#1 09:00 Nora: hello\n#2 Eli: two / lines\n#3 09:20 Eli: [voice note]\n",
-      shown: 3,
-      skipped: 0,
-      unbrokenFrom: 0,
-    });
+  const small = chatOf([
+    ["2026-01-05T09:00", 0, "hello"],
+    ["2026-01-05T09:01", 1, "two\nlines"],
+    ["2026-01-05T09:20", 1, "", "voice"],
+    ["2026-01-06T07:00", 0, "long ".repeat(3000).trim()],
+    ["2026-01-06T07:01", 1, "ok"],
+  ]);
+  it("have every message in them, whole, with a number", () => {
+    expect(transcript(small)).toBe(
+      `== Mon 5 Jan 2026\n#1 09:00 Nora: hello\n#2 Eli: two / lines\n#3 09:20 Eli: [voice note]\n== Tue 6 Jan 2026\n#4 07:00 Nora: ${"long ".repeat(3000).trim()}\n#5 Eli: ok\n`,
+    );
   });
-  it("fits a long chat to its budget, keeping the start, the end and something from between", () => {
-    const t = transcribe(big, 20_000);
-    expect(roughTokens(t.text)).toBeLessThan(21_000);
-    expect(t.shown + t.skipped).toBe(6000);
-    expect(t.text).toContain("#1 ");
-    expect(t.text).toContain("#6000 ");
-    expect(t.text).toMatch(/messages not shown, .+ 2024 to .+/);
-    expect(t.unbrokenFrom).toBeGreaterThan(4000);
-    const ids = [...t.text.matchAll(/^#(\d+)/gm)].map((m) => Number(m[1]));
-    expect(ids).toEqual([...ids].sort((a, b) => a - b));
+  it("show where something else lies between, and go on counting from the chat before", () => {
+    expect(transcript(small, [[1, 2], [4, 5]], 100)).toBe("[…]\n== Mon 5 Jan 2026\n#102 09:01 Eli: two / lines\n[…]\n== Tue 6 Jan 2026\n#105 07:01 Eli: ok\n");
+    expect(transcript(small, [])).toBe("[…]\n");
   });
 });
 

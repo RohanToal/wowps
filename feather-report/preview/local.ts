@@ -4,26 +4,31 @@ import { assemble, type ReportDoc } from "../src/engine/markup";
 import { gather, type Material } from "../src/engine/material";
 import { momentsIn } from "../src/engine/moments";
 import { addNewer } from "../src/engine/people";
-import { mutterPrompt, reportPrompt, type Past } from "../src/engine/prompts";
-import { transcribeAll } from "../src/engine/select";
+import { mutterPrompt, type Notes, type Order, type Past, type Prompt } from "../src/engine/prompts";
+import { readAll, type Progress } from "../src/engine/reading";
 import { DAY, HOUR, measure } from "../src/engine/stats";
+import { bytesIn } from "../src/engine/transcript";
 import type { Chat, ChatKind, Source } from "../src/engine/types";
 import { WRITERS } from "../src/engine/writers";
 import { muttersFor, openQuestions, pastOf, PROBLEMS, readOrder, requestFrom, summaryOf, type Earlier, type PlacedOrder } from "../src/orders";
 import { Problem, type ChatDetail, type ChatSummary, type Features, type Mutter, type ReportStatus, type ReportView } from "../src/shared";
 import type { Backend } from "../src/ui/backend";
-import { findClaude, isClosed, type Sample } from "./claude";
+import { findClaude, inTurn, isClosed, roomIn, type Sample } from "./claude";
 import { openShelf } from "./shelf";
 
 /** The whole app without a server. Chats and reports stay in this browser, and Claude is asked through the page. */
 
-export const LOCAL: Omit<Features, "ai"> = { mail: false, keepDays: 7, keepHoursUnused: 48, local: true };
+export const LOCAL: Omit<Features, "ai"> = {
+  mail: false,
+  keepDays: 7,
+  keepHoursUnused: 48,
+  local: true,
+  // The page may send 256 KiB at a time, and an everyday message takes about 53 bytes.
+  long: { from: 4500, part: 4500 },
+};
 
 const SAVE_EVERY = 1200;
 const MOST_AT_ONCE = 2;
-/** The page may send 256 KiB at a time. */
-const MOST_BYTES = 250 * 1024;
-const MOST_TOKENS = 65_000;
 
 /** What stays of a chat when its messages are gone. They're kept apart, because they can be big. */
 interface KeptChat {
@@ -45,6 +50,8 @@ interface KeptReport {
   request: PlacedOrder;
   doc: ReportDoc | null;
   mutters: Mutter[];
+  /** While a long chat is read in parts. The notes are kept apart, under "notes/". */
+  progress?: Progress | null;
   problem: string | null;
 }
 
@@ -94,8 +101,8 @@ async function tidy(): Promise<void> {
   const reports = await allReports();
   for (const chat of await shelf.list<KeptChat>("chat/")) {
     if (chat.expires > Date.now()) continue;
-    const used = reports.some((r) => r.chats.includes(chat.id));
-    await shelf.remove(`messages/${chat.id}`, ...(used ? [] : [`chat/${chat.id}`]));
+    const used = reports.filter((r) => r.chats.includes(chat.id));
+    await shelf.remove(`messages/${chat.id}`, ...used.map((r) => `notes/${r.id}`), ...(used.length ? [] : [`chat/${chat.id}`]));
   }
 }
 
@@ -144,15 +151,6 @@ function explain(e: unknown, name: string): string {
   return PROBLEMS.broken(name);
 }
 
-/** Everything goes in one message here. If it doesn't fit, less of the chat goes along. */
-function fitted(material: Material, request: PlacedOrder, past: Past): string {
-  for (let tokens = MOST_TOKENS; ; tokens = Math.floor(tokens * 0.8)) {
-    const { system, user } = reportPrompt(material, transcribeAll(material.parts, tokens), request, past);
-    const prompt = `${system}\n\n${user}`;
-    if (new TextEncoder().encode(prompt).length < MOST_BYTES || tokens < 3000) return prompt;
-  }
-}
-
 export function local(ai: boolean, onClosed: () => void): Backend {
   async function write(id: string): Promise<void> {
     const stop = new AbortController();
@@ -172,9 +170,10 @@ export function local(ai: boolean, onClosed: () => void): Backend {
           const past = pastOf(await earlier(report.chats, id), !report.counted);
           const claude = report.counted ? null : await findClaude();
           const doc = claude
-            ? await compose(claude, material, request, past, stop.signal, save)
+            ? await compose(claude, id, material, request, past, stop.signal, save)
             : assemble(countedReport(material, request, past.read), material);
-          await save({ status: "done", counted: !claude, doc });
+          await save({ status: "done", counted: !claude, doc, progress: null });
+          await shelf.remove(`notes/${id}`);
         } catch (e) {
           if (stop.signal.aborted) return;
           await save({ status: "failed", problem: explain(e, WRITERS[request.writer].name) });
@@ -199,6 +198,7 @@ export function local(ai: boolean, onClosed: () => void): Backend {
       counted: r.counted,
       doc: r.doc,
       mutters: r.status === "done" ? [] : r.mutters,
+      progress: r.progress ?? null,
       people: r.request.people,
       me: r.request.me,
       messageCount: r.request.total,
@@ -218,7 +218,30 @@ export function local(ai: boolean, onClosed: () => void): Backend {
 
   const removeReports = async (reports: KeptReport[]) => {
     for (const { id } of reports) writing.get(id)?.abort();
-    await shelf.remove(...reports.map((r) => `report/${r.id}`));
+    await shelf.remove(...reports.flatMap((r) => [`report/${r.id}`, `notes/${r.id}`]));
+  };
+
+  const place = async (chats: string[], opened: Chat[], order: Order & { asked: string }): Promise<string> => {
+    const id = newId();
+    const report: KeptReport = {
+      id,
+      chats,
+      created: Date.now(),
+      status: "waiting",
+      counted: !ai,
+      request: requestFrom(order, opened),
+      doc: null,
+      mutters: [],
+      problem: null,
+    };
+    await shelf.put(`report/${id}`, report);
+    for (const c of chats) await shelf.put(`chat/${c}`, { ...(await find(c)), expires: Date.now() + LOCAL.keepDays * DAY });
+    begin(id);
+    return id;
+  };
+
+  const notTooMany = () => {
+    if (ai && writing.size >= MOST_AT_ONCE) throw new Problem("busy", "Two reports are already being written. Let one of them finish.");
   };
 
   const noMail = async () => {
@@ -280,29 +303,18 @@ export function local(ai: boolean, onClosed: () => void): Backend {
     },
 
     order: async (first, { with: others = [], ...input }) => {
-      if (ai && writing.size >= MOST_AT_ONCE) {
-        throw new Problem("busy", "Two reports are already being written. Let one of them finish.");
-      }
+      notTooMany();
       const chats = [...new Set([first, ...(input.about === "across" ? others : [])])];
       if (chats.length > MOST_CHATS) throw new Problem("many-chats", "Five chats is the most that can be read together.");
       const opened = await Promise.all(chats.map(open));
-      const order = readOrder({ ...input }, opened, pastOf(await earlier(chats), ai).read !== null);
-      const id = newId();
-      const report: KeptReport = {
-        id,
-        chats,
-        created: Date.now(),
-        status: "waiting",
-        counted: !ai,
-        request: requestFrom(order, opened),
-        doc: null,
-        mutters: [],
-        problem: null,
-      };
-      await shelf.put(`report/${id}`, report);
-      for (const c of chats) await shelf.put(`chat/${c}`, { ...(await find(c)), expires: Date.now() + LOCAL.keepDays * DAY });
-      begin(id);
-      return id;
+      return place(chats, opened, readOrder({ ...input }, opened, pastOf(await earlier(chats), ai).read !== null));
+    },
+
+    again: async (id) => {
+      notTooMany();
+      const { chats, request } = await findReport(id);
+      const { writer, language, about, answers, context, asked } = request;
+      return place(chats, await Promise.all(chats.map(open)), { writer, language, about, answers, context, asked });
     },
 
     getReport: async (id) => {
@@ -342,15 +354,45 @@ export function local(ai: boolean, onClosed: () => void): Backend {
   };
 }
 
-/** Writes with Claude, saving what's there so far. Resolves to the finished report. */
+/** Reads every message with Claude and then writes, saving what's there so far. Resolves to the finished report. */
 async function compose(
   claude: Sample,
+  id: string,
   material: Material,
   request: PlacedOrder,
   past: Past,
   signal: AbortSignal,
   save: (changes: Partial<KeptReport>) => Promise<void>,
 ): Promise<ReportDoc> {
+  void mutter(claude, material, request, signal).then((mutters) => save({ mutters }));
+
+  const asText = ({ system, user }: Prompt) => `${system}\n\n${user}`;
+  const room = await roomIn(claude);
+  const { prompt, read } = await readAll(
+    material,
+    request,
+    past,
+    {
+      size: bytesIn,
+      whole: room,
+      part: room,
+      desk: room,
+      word: 6.5,
+      atOnce: 2,
+      read: async (part) => {
+        const { text } = await inTurn(() => claude(asText(part), { modelTier: "default", cache: false, signal }));
+        if (!text.trim()) throw cutOff();
+        return text;
+      },
+      declined: (e) => (e as { code?: string } | null)?.code === "refused",
+      keep: async (notes, progress) => {
+        if (!signal.aborted) await shelf.put(`notes/${id}`, notes);
+        await save({ progress });
+      },
+    },
+    await shelf.get<Notes[]>(`notes/${id}`),
+  );
+
   let latest = "";
   let saved = "";
   const timer = setInterval(() => {
@@ -359,20 +401,15 @@ async function compose(
     void save({ doc: assemble(latest, material, false) });
   }, SAVE_EVERY);
   try {
-    const answer = claude(fitted(material, request, past), {
-      modelTier: "complex",
-      cache: false,
-      signal,
-      onText: ({ text }) => {
-        latest = text;
-      },
-    });
-    void mutter(claude, material, request, signal).then((mutters) => save({ mutters }));
-    const { text, truncated } = await answer;
+    const onText = (soFar: { text: string }) => {
+      latest = soFar.text;
+    };
+    const { text, truncated } = await inTurn(() => claude(asText(prompt), { modelTier: "complex", cache: false, signal, onText }));
     if (truncated) throw cutOff();
     const doc = assemble(text, material);
     if (doc.blocks.length < 3) throw cutOff();
     doc.title ||= material.chat.title;
+    doc.read = read;
     return doc;
   } finally {
     clearInterval(timer);

@@ -2,20 +2,26 @@ import { countedReport } from "../engine/count";
 import { assemble, type ReportDoc } from "../engine/markup";
 import { gather, type Material } from "../engine/material";
 import { momentsIn } from "../engine/moments";
-import { mutterPrompt, reportPrompt, type Past } from "../engine/prompts";
-import { transcribeAll } from "../engine/select";
+import { mutterPrompt, type Notes, type Past, type Prompt } from "../engine/prompts";
+import { readAll, type Reader } from "../engine/reading";
+import { tokensIn } from "../engine/transcript";
 import { muttersFor, pastOf, type PlacedOrder } from "../orders";
 import { Problem } from "../shared";
 import { openChat } from "./chats";
-import { remark, write, WritingProblem } from "./claude";
+import { remark, takeNotes, write, WritingProblem } from "./claude";
 import { one, run } from "./db";
 import { tellOwner } from "./mail";
-import { chatsRead, earlierReports, MOST_TRIES, openRequest, STALE } from "./reports";
+import { chatsRead, earlierReports, MOST_TRIES, openReading, openRequest, sealReading, STALE } from "./reports";
 import { seal } from "./seal";
 import { settings } from "./settings";
 
 const SAVE_EVERY = 1200;
 const BEAT_EVERY = 15_000;
+/** Of a chat that doesn't fit in one request, this much is read at a time, in tokens. */
+const PART = 80_000;
+/** And this much goes to the writer afterwards: the notes, what was marked, and the latest messages. */
+const DESK = 160_000;
+const PARTS_AT_ONCE = 4;
 
 /**
  * Writes one report, start to finish. It runs after the response has gone out, saves as it goes,
@@ -47,10 +53,15 @@ export async function writeReport(id: string): Promise<void> {
       doc = assemble(countedReport(material, request, past.read), material);
     } else {
       const muttering = mutter(id, material, request);
-      doc = await compose(id, material, request, past);
+      doc = await compose(id, material, request, past, openReading(row)?.notes ?? []);
       await muttering;
     }
-    await run("UPDATE reports SET status = 'done', doc = ?, beat = ? WHERE id = ?", seal(`report:${id}:doc`, doc), Date.now(), id);
+    await run(
+      "UPDATE reports SET status = 'done', doc = ?, reading = NULL, beat = ? WHERE id = ?",
+      seal(`report:${id}:doc`, doc),
+      Date.now(),
+      id,
+    );
     await tellOwner(String(row.owner), id, doc.title, request.writer);
   } catch (e) {
     const code = e instanceof WritingProblem ? e.code : "broken";
@@ -64,10 +75,52 @@ export async function writeReport(id: string): Promise<void> {
 const beat = (id: string) =>
   run("UPDATE reports SET beat = ? WHERE id = ? AND status = 'writing'", Date.now(), id).catch(() => {});
 
-async function compose(id: string, material: Material, request: PlacedOrder, past: Past): Promise<ReportDoc> {
-  const transcripts = transcribeAll(material.parts, settings().transcriptTokens);
-  const prompt = reportPrompt(material, transcripts, request, past);
+/** Reads every message, and then writes. `kept` is what an earlier try wrote down before it was cut off. */
+async function compose(id: string, material: Material, request: PlacedOrder, past: Past, kept: Notes[]): Promise<ReportDoc> {
+  const { transcriptTokens } = settings();
+  let saved = kept.length;
+  const reader: Reader = {
+    size: tokensIn,
+    whole: transcriptTokens,
+    part: Math.min(PART, transcriptTokens),
+    desk: Math.min(DESK, transcriptTokens),
+    word: 1.7,
+    atOnce: PARTS_AT_ONCE,
+    read: takeNotes,
+    declined: (e) => e instanceof WritingProblem && e.code === "refused",
+    keep: async (notes, progress) => {
+      // As long as it gets somewhere it can be cut off any number of times.
+      const further = notes.length > saved;
+      saved = notes.length;
+      const waiting = await run(
+        `UPDATE reports SET reading = ?, beat = ?${further ? ", tries = 1" : ""} WHERE id = ? AND status = 'writing'`,
+        sealReading(id, { notes, ...progress }),
+        Date.now(),
+        id,
+      );
+      // It has been deleted. Reading the rest would cost money and nobody would see it.
+      if (!waiting) throw new WritingProblem("broken");
+    },
+  };
+  let { prompt, read } = await readAll(material, request, past, reader, kept);
+  let raw: string;
+  try {
+    raw = await draft(id, material, prompt);
+  } catch (e) {
+    // The model may take less at a time than expected. In parts it will fit.
+    if (read.parts > 1 || !(e instanceof WritingProblem) || e.code !== "rejected") throw e;
+    ({ prompt, read } = await readAll(material, request, past, { ...reader, whole: 0 }, kept));
+    raw = await draft(id, material, prompt);
+  }
+  const doc = assemble(raw, material);
+  if (doc.blocks.length < 3) throw new WritingProblem("cut");
+  doc.title ||= material.chat.title;
+  doc.read = read;
+  return doc;
+}
 
+/** Writes, and saves what is there every second or so. Resolves to the whole text. */
+async function draft(id: string, material: Material, prompt: Prompt): Promise<string> {
   let latest = "";
   let saved = "";
   let saving = false;
@@ -81,13 +134,9 @@ async function compose(id: string, material: Material, request: PlacedOrder, pas
   };
   const timer = setInterval(() => void save(), SAVE_EVERY);
   try {
-    const raw = await write(prompt, (soFar) => {
+    return await write(prompt, (soFar) => {
       latest = soFar;
     });
-    const doc = assemble(raw, material);
-    if (doc.blocks.length < 3) throw new WritingProblem("cut");
-    doc.title ||= material.chat.title;
-    return doc;
   } finally {
     clearInterval(timer);
   }

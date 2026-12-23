@@ -37,6 +37,7 @@ export const http: Backend = {
   order: async (chat, order) => (await call<{ id: string }>("POST", `chats/${chat}/reports`, order)).id,
   getReport: (id) => call("GET", `reports/${id}`),
   retry: (id) => call("POST", `reports/${id}/retry`),
+  again: async (id) => (await call<{ id: string }>("POST", `reports/${id}/again`)).id,
   share: (id, shared) => call("POST", `reports/${id}/share`, { shared }),
   deleteReport: (id) => call("DELETE", `reports/${id}`),
   sendCode: (email) => call("POST", "login", { email }),

@@ -43,7 +43,8 @@ const SCHEMA = [
     shared INTEGER NOT NULL DEFAULT 0,
     request BLOB NOT NULL,
     doc BLOB,
-    mutters BLOB
+    mutters BLOB,
+    reading BLOB
   )`,
   `CREATE INDEX IF NOT EXISTS reports_owner ON reports (owner)`,
   // Every chat a report was written from. "chat" above is the one it was ordered from, and is in here too.
@@ -62,6 +63,9 @@ const SCHEMA = [
   )`,
 ];
 
+/** Columns that came later, for databases that were made before them. */
+const ADDED = [{ table: "reports", column: "reading", type: "BLOB" }];
+
 // Kept on globalThis so a reload in development doesn't open a second connection.
 const held = globalThis as typeof globalThis & { featherDb?: Promise<Client> };
 
@@ -76,6 +80,10 @@ async function open(): Promise<Client> {
     await client.execute("PRAGMA secure_delete = ON");
   }
   await client.batch(SCHEMA, "write");
+  for (const { table, column, type } of ADDED) {
+    const { rows } = await client.execute({ sql: "SELECT 1 FROM pragma_table_info(?) WHERE name = ?", args: [table, column] });
+    if (!rows.length) await client.execute(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+  }
   return client;
 }
 

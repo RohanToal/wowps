@@ -18,6 +18,8 @@ export interface Backend {
   order(chat: string, order: NewOrder): Promise<string>;
   getReport(id: string): Promise<ReportView>;
   retry(id: string): Promise<void>;
+  /** Orders the same report once more, as a new one. Resolves to its id. */
+  again(id: string): Promise<string>;
   share(id: string, shared: boolean): Promise<void>;
   deleteReport(id: string): Promise<void>;
   sendCode(email: string): Promise<void>;

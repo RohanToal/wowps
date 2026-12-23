@@ -5,7 +5,7 @@ import { gather } from "@/engine/material";
 import { momentsIn } from "@/engine/moments";
 import { mutterPrompt, NO_PAST, reportPrompt } from "@/engine/prompts";
 import { sampleAnswers, sampleChat, sampleDoc, SAMPLES } from "@/engine/samples";
-import { roughTokens, transcribeAll } from "@/engine/select";
+import { tokensIn } from "@/engine/transcript";
 
 describe.each(SAMPLES.map((s) => [s.slug, s] as const))("%s", (_, sample) => {
   const chat = sampleChat(sample);
@@ -49,12 +49,12 @@ describe.each(SAMPLES.map((s) => [s.slug, s] as const))("%s", (_, sample) => {
   });
 
   it("gives the writer everyone's name, the counts and the messages", () => {
-    const prompt = reportPrompt(source, transcribeAll(source.parts, 50_000), order, NO_PAST);
+    const prompt = reportPrompt(source, order, NO_PAST);
     for (const p of chat.people) expect(prompt.user).toContain(p.name);
     expect(prompt.user).toContain(`#${chat.messages.length} `);
     expect(prompt.user).toContain(source.facts[0]);
-    expect(prompt.user).not.toContain("too long to give you whole");
-    expect(roughTokens(prompt.system)).toBeLessThan(3000);
+    expect(prompt.user).toContain(`You have the whole chat, ${chat.messages.length} messages.`);
+    expect(tokensIn(prompt.system)).toBeLessThan(4000);
   });
 
   it("finds moments to mutter about", () => {

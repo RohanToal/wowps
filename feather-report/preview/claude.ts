@@ -5,6 +5,7 @@ export interface Sample {
     options?: { onText?: (soFar: { text: string }) => void; signal?: AbortSignal; modelTier?: "default" | "complex"; cache?: false },
   ): Promise<{ text: string; truncated: boolean }>;
   json(input: string, options?: { signal?: AbortSignal; cache?: false }): Promise<unknown>;
+  limits?(): Promise<{ maxPromptBytes: number }>;
 }
 
 /** What one version of the page hands to the next, when it's updated while somebody has it open. */
@@ -20,6 +21,28 @@ declare global {
         hot?: { data?: Handover; snapshot?(take: () => Handover): void; ready?(start: (from?: Handover) => void): void };
       }
     | undefined;
+}
+
+/** What fits in one request, in bytes. A little less than what is allowed. */
+export async function roomIn(claude: Sample): Promise<number> {
+  const limits = await claude.limits?.().catch(() => null);
+  return Math.floor((limits?.maxPromptBytes ?? 256 * 1024) * 0.98);
+}
+
+let free = 2;
+const queue: (() => void)[] = [];
+
+/** Only so many answers are written for one person at a time. More requests than that wait here, or Claude turns them away. */
+export async function inTurn<T>(ask: () => Promise<T>): Promise<T> {
+  if (free > 0) free--;
+  else await new Promise<void>((go) => queue.push(go));
+  try {
+    return await ask();
+  } finally {
+    const next = queue.shift();
+    if (next) next();
+    else free++;
+  }
 }
 
 let closed = false;

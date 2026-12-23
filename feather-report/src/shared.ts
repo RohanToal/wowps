@@ -1,6 +1,7 @@
 import type { FollowUpId } from "./engine/followups";
 import type { ReportDoc, QuotedMessage } from "./engine/markup";
 import type { Order } from "./engine/prompts";
+import type { Progress } from "./engine/reading";
 import type { Stats } from "./engine/stats";
 import type { ChatKind, Person, Source } from "./engine/types";
 import type { WriterId } from "./engine/writers";
@@ -18,6 +19,8 @@ export interface Features {
   keepHoursUnused: number;
   /** True for the single-page preview: chats stay in the browser, and Claude is asked through the reader's own account. */
   local: boolean;
+  /** From about how many messages a chat is too long to read in one go, and about how many go into each part. */
+  long: { from: number; part: number };
 }
 
 export interface NewOrder extends Order {
@@ -54,6 +57,8 @@ export interface ReportView extends ReportSummary {
   /** Present as soon as there is something to read, and complete once status is "done". */
   doc: ReportDoc | null;
   mutters: Mutter[];
+  /** How far the reading has got, while a chat is too long to read in one go. Only for the owner. */
+  progress: Progress | null;
   people: string[];
   /** Which of the people is the reader. */
   me: number;

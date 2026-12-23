@@ -47,9 +47,11 @@ export function settings() {
 
     ai: hasClaude(),
     reportModel: env("REPORT_MODEL") ?? "claude-opus-5-6",
+    readingModel: env("READING_MODEL") ?? env("REPORT_MODEL") ?? "claude-opus-5-6",
     notesModel: env("NOTES_MODEL") ?? "claude-haiku-5-5",
     effort: effort(),
-    transcriptTokens: number("MAX_TRANSCRIPT_TOKENS", 120_000),
+    // The least leaves room for notes on a very long chat. The most leaves room in Claude's memory for the answer.
+    transcriptTokens: Math.max(60_000, Math.min(700_000, number("MAX_TRANSCRIPT_TOKENS", 500_000))),
 
     visitorDaily: number("LIMIT_PER_VISITOR", 40),
     addressDaily: number("LIMIT_PER_ADDRESS", 80),
@@ -72,6 +74,8 @@ export function features(): Features {
     keepDays: s.keepDays,
     keepHoursUnused: s.keepHoursUnused,
     local: false,
+    // An everyday message with its number, name and time comes to about 22 tokens.
+    long: { from: Math.round(s.transcriptTokens / 22_000) * 1000, part: 3500 },
   };
 }
 

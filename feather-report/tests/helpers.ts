@@ -1,4 +1,5 @@
 import { crc32, deflateRawSync } from "node:zlib";
+import type { Chat, Message, MessageKind } from "@/engine/types";
 
 /** Builds a zip in memory, the way a phone would. */
 export function zip(files: Record<string, string | Uint8Array>, name = "export.zip"): File {
@@ -45,3 +46,39 @@ export function repeat(lines: string[], times: number): string {
 }
 
 export const utc = (iso: string) => Date.parse(`${iso}Z`);
+
+const LINES: [text: string, kind?: MessageKind][] = [
+  ["ok"],
+  ["are you coming or not"],
+  ["haha"],
+  ["on my way, five minutes"],
+  ["", "photo"],
+  ["did you call your mum back?"],
+  ["not yet. I know, I know"],
+  ["안녕하세요 오늘 뭐 먹을까"],
+  ["that is not what I said and you know it"],
+  ["😂😂"],
+  ["The dentist moved it to Thursday,\nso I can't pick up the kids.\nCan you?"],
+  ["", "voice"],
+  ["love you"],
+  ["we should go back there one day, just the two of us, when it's not raining the whole time"],
+];
+
+/** Years of an ordinary chat between two people. The same number always gives the same chat. */
+export function longChat(count: number, seed = 1): Chat {
+  let state = seed;
+  const random = () => {
+    state = (Math.imul(state, 1103515245) + 12345) & 0x7fffffff;
+    return state / 0x7fffffff;
+  };
+  let at = utc(`201${seed % 10}-03-01T08:00:00`);
+  const messages = Array.from({ length: count }, (): Message => {
+    // Mostly quick back and forth, now and then a night or a week of nothing.
+    const quiet = random();
+    at += Math.round(quiet > 0.97 ? 7 * 3_600_000 + random() * 90 * 3_600_000 : random() * 240_000);
+    const [text, kind = "text"] = LINES[Math.floor(random() * LINES.length)];
+    return { at, who: random() > 0.45 ? 1 : 0, text, kind };
+  });
+  const people = [`Reader ${seed}`, `Friend ${seed}`].map((name, id) => ({ id, name, aliases: [name] }));
+  return { kind: "friend", source: "whatsapp", title: `Friend ${seed}`, people, me: 0, messages };
+}

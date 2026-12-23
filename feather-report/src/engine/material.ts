@@ -1,5 +1,6 @@
 import { compared, facts } from "./facts";
 import { measure, type Stats } from "./stats";
+import type { Span } from "./transcript";
 import type { Chat, Message, Person, Source } from "./types";
 
 export const APP_NAMES: Record<Source, string> = {
@@ -22,6 +23,12 @@ export interface Part {
   from: number;
   /** Its counts, in words. */
   facts: string[];
+}
+
+/** Which of these messages belong to one of the chats, as positions in that chat. Null when none of them do. */
+export function inChat({ chat, from }: Pick<Part, "chat" | "from">, [first, end]: Span): Span | null {
+  const own: Span = [Math.max(0, first - from), Math.min(chat.messages.length, end - from)];
+  return own[0] < own[1] ? own : null;
 }
 
 /** What a report is written from. */

@@ -18,6 +18,15 @@ export interface ReportDoc {
   me: number;
   /** Names of the chats, when the report was written from more than one. */
   chats?: string[];
+  /** How the messages were read. Missing from counted reports, and from old ones that skipped messages without saying so. */
+  read?: Read;
+}
+
+export interface Read {
+  /** 1 when everything was read in one go. */
+  parts: number;
+  /** What Claude would not read, with the times of the first and the last message. */
+  missed: { count: number; from: number; to: number }[];
 }
 
 export interface QuotedMessage {
