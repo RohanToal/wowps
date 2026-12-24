@@ -449,8 +449,17 @@ function After({ view, onChange }: { view: ReportView; onChange: (view: ReportVi
   );
 }
 
+/** Opens the browser's print window, which can also save a PDF. The file gets the report's name. */
+function printReport(title: string) {
+  const before = document.title;
+  window.addEventListener("afterprint", () => (document.title = before), { once: true });
+  document.title = title;
+  window.print();
+}
+
 function Share({ view, onChange }: { view: ReportView; onChange: (view: ReportView) => void }) {
   const backend = useBackend();
+  const { me } = useMe();
   const [copiedLink, copyLink] = useCopy();
   const [copiedText, copyText] = useCopy();
   const [trouble, setTrouble] = useState("");
@@ -501,6 +510,12 @@ function Share({ view, onChange }: { view: ReportView; onChange: (view: ReportVi
         <button type="button" className="btn quiet" onClick={() => void copyText(asText(view.doc!, `${WRITERS[view.writer].name}, ${BRAND.name}`))}>
           {copiedText ? "Copied" : "Copy it as text"}
         </button>
+        {/* The preview's page may not print. A file about being hurt shouldn't lie around on a shared device. */}
+        {me && !me.features.local && !view.unsafe && (
+          <button type="button" className="btn quiet" onClick={() => printReport(view.doc!.title)}>
+            Print or save as PDF
+          </button>
+        )}
       </p>
     </section>
   );

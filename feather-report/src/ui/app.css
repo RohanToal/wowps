@@ -38,7 +38,7 @@
   --grid: #eee3e0;
 }
 
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
     --ground: #2a1b28;
@@ -1338,7 +1338,7 @@ fieldset {
   mix-blend-mode: normal;
 }
 
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .franked .postmark {
     mix-blend-mode: normal;
   }
@@ -3095,7 +3095,15 @@ input[type="radio"] {
   padding-bottom: 24px;
 }
 
+@page {
+  margin: 16mm 18mm;
+}
+
 @media print {
+  :root {
+    font-size: 82%;
+  }
+
   body {
     background: #fff;
   }
@@ -3105,6 +3113,7 @@ input[type="radio"] {
   .after,
   .page-end,
   .asked,
+  .heads-up,
   .as-table,
   .draft button {
     display: none;
@@ -3113,5 +3122,23 @@ input[type="radio"] {
   .letter {
     padding: 0;
     box-shadow: none;
+    orphans: 3;
+    widows: 3;
+  }
+
+  /* Colour says who is speaking, so it's printed even where backgrounds are left out. */
+  .letter :is(.exhibit, .bubble, .verdict, .chart, .stamp) {
+    print-color-adjust: exact;
+  }
+
+  /* A page never ends in the middle of a quotation, or between one and the words that lead into it. */
+  .letter :is(.exhibit, .figures, .chart, .draft, .verdict, .points li, .cast li) {
+    break-inside: avoid;
+  }
+
+  .letter > h2,
+  .letter > p:has(+ :is(.exhibit, .figures, .chart, .draft, .points)) {
+    break-inside: avoid;
+    break-after: avoid;
   }
 }

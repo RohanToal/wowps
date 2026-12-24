@@ -68,6 +68,8 @@ up (`fallbacks` in `src/server/claude.ts`).
 6. The writer quotes by number. The app looks each number up and shows the real message, or the piece of it that the writer picked,
    so a quote can't be made up. Charts come from the app's own counts in the same way.
 
+A finished report can be copied as text, or saved as a PDF from the browser's print window.
+
 Someone who answers that they don't feel safe with the other person gets a plainer report with no jokes, and a link to
 helplines.
 
@@ -119,7 +121,7 @@ report again. Vercel refuses uploads over 4.5 MB, which is a chat of very roughl
 
 `npm run preview:build` packs the whole app into `preview/dist`, a page that runs without a server. Chats stay in the browser. When
 the page is opened as an artifact in Claude, it asks Claude through the account of whoever is looking. Anywhere else it counts.
-It shares the screens, questions and instructions in `src/`, and only `preview/` is its own.
+It has no links to share and can't print. It shares the screens, questions and instructions in `src/`, and only `preview/` is its own.
 
 ## Change it
 

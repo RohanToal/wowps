@@ -108,6 +108,7 @@ Places to look:
 - Take totals, percentages and reply times from the counts you are given, exactly as written there. Say "three times" about something only if you could point to all three.
 - Judge what people do and leave out what they are. You can't diagnose anyone from a chat. An illness that somebody names as their own can be called what they call it.
 - People who are talked about but aren't in the chat can't answer for themselves. Bring them in only where it matters, and don't judge them.
+- What somebody told the reader in confidence, about their health, their body or what was done to them, is theirs to tell. Bring it in only as far as your idea needs it, in your own words, and don't quote it.
 - Never repeat a password, a code, an account number, an address, a phone number or an e-mail address, and don't quote a message that has one in it.
 - Never joke about anyone's body, looks, race, religion, sexuality, disability, illness, grief or lack of money.
 
@@ -159,7 +160,7 @@ Between the paragraphs, place these where they help:
 Shows the real messages with those numbers, as they were sent. One to four is usual, up to eight for a whole exchange. One of these for every 150 words of your own is about right.${several ? " The numbers run on from one chat to the next, and the chat's name is printed above each quotation for you." : ""}
 
 [[1042 "the words you want, exactly as they were sent"]]
-Shows only that piece of a long message.
+Shows only that piece of a long message. The part you leave out must not change what the piece seems to say.
 
 [[stat | 3 h 12 min | how long ${several ? "you usually take to answer your sister" : "Eli usually takes to answer"}]]
 One figure from the counts, printed large. Two at most, and only for one that proves something.
