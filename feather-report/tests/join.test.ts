@@ -231,6 +231,28 @@ describe("an export that says it isn't everything", () => {
     expect(addMore(saved, chat(all.slice(3000)))!.chat.cut).toEqual(most);
   });
 
+  it("keeps what the app wrote in between, wherever it goes", () => {
+    const sent = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+    const left = (i: number): RawMessage => ({ ...all[i], notices: [[all[i].at, "You blocked this person"]] });
+    const older = chat([...all.slice(0, 100), left(100), ...all.slice(101, 3000)]);
+    const newer = chat([...all.slice(2000, 5999), left(5999)]);
+    const found = (messages: { notices?: unknown[] }[]) => messages.flatMap((m, i) => (m.notices ? [i] : []));
+    const whole = join(newer, older)!;
+    expect(found(whole.messages)).toEqual([100, 5999]);
+    const saved = built(newer);
+    expect(found(addMore(saved, older)!.chat.messages)).toEqual([100, 5999]);
+    const packed = sent(pack(built(whole)));
+    expect(unpack(packed).messages).toEqual(built(whole).messages);
+    expect(unpackMore(sent(packMore(whole))).messages).toEqual(whole.messages);
+    for (const bad of ["left", [["yesterday", "left"]], [[all[0].at]], [[all[0].at, "x".repeat(501)]], [[all[0].at, 7]]]) {
+      expect(() => unpack({ ...packed, messages: [[all[0].at, 0, "hi", "text", bad], ...packed.messages] })).toThrow();
+    }
+    // A phone that was somewhere else shows another time, for these lines too.
+    const HOURS = 9 * 3_600_000;
+    const travelled = { ...older, messages: older.messages.map((m): RawMessage => ({ ...m, at: m.at + HOURS, ...(m.notices && { notices: [[m.at + HOURS, "You blocked this person"]] }) })) };
+    expect(join(newer, travelled)!.messages[100].notices).toEqual([[all[100].at, "You blocked this person"]]);
+  });
+
   it("arrives with what it says", () => {
     const sent = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
     for (const cut of [most, { why: "year" }, { why: "part", here: [[12, all[0].at, all[5999].at]], full: true }] as Cut[]) {

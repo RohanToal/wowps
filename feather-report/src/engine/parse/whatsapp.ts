@@ -1,4 +1,4 @@
-import type { Cut, MessageKind, ParsedChat, RawMessage } from "../types";
+import type { Cut, MessageKind, Notice, ParsedChat, RawMessage } from "../types";
 import {
   asciiDigits,
   guessDateOrder,
@@ -8,6 +8,7 @@ import {
   toDay,
   type DateParts,
 } from "./dates";
+import { withNotices } from "./notices";
 
 const DATE = String.raw`(\d{1,4})\s?[./\-]\s?(\d{1,2})\s?[./\-]\s?(\d{1,4})\.?`;
 const JOIN = String.raw`(?:[,،]|\s(?:às|à|at|um|om|kl\.?|klo|alle|ore))?\s*`;
@@ -106,6 +107,8 @@ export function classify(
   writtenByApp: boolean,
 ): { kind: MessageKind; text: string } | null {
   const body = text.replace(EDITED, "").trim();
+  // Android gives nothing but the name and the time for a call, and above several photos sent together.
+  if (!body) return { kind: "empty", text: "" };
   if (DELETED.test(body)) return { kind: "deleted", text: "" };
 
   const short = body.length < 90;
@@ -127,12 +130,16 @@ export function classify(
     // "image omitted", "sticker omitted" and friends. Anything else is a notice.
     return short && OMITTED_WORDS.test(body) ? { kind: kindFromWords(body), text: "" } : null;
   }
-  return body ? { kind: "text", text: body } : null;
+  return { kind: "text", text: body };
 }
 
 /** Android writes notices with no name in front. When one contains a colon it looks like a message. */
 const NOTICE_NAME =
   /(["“”„«»]|\b(changed|created|added|removed|left|joined|pinned|hat|haben|a changé|cambió|ha cambiato|mudou|wijzigde)\b)/i;
+
+/** Every chat begins with this one, and it's back whenever somebody gets a new phone. */
+const ENCRYPTED =
+  /end-to-end|security code|Ende-zu-Ende|Sicherheitsnummer|bout en bout|code de sécurité|extremo a extremo|código de seguridad|ponta a ponta|código de segurança|codice di sicurezza|beveiligingscode|uçtan uca|güvenlik kodu/i;
 
 export function titleFromFileName(fileName: string): string | null {
   const base = fileName.replace(/\.(txt|zip)$/i, "").replace(/\s?\(\d+\)$/, "");
@@ -154,6 +161,8 @@ export function parseWhatsApp(text: string, fileName = ""): ParsedChat {
     header: Header;
     from: string | null;
     body: string;
+    /** The lines below the first one. */
+    more: string;
     writtenByApp: boolean;
   }
   const drafts: Draft[] = [];
@@ -164,7 +173,7 @@ export function parseWhatsApp(text: string, fileName = ""): ParsedChat {
     const header = readHeader(clean);
     if (!header) {
       const last = drafts[drafts.length - 1];
-      if (last) last.body += "\n" + clean;
+      if (last) last.more += "\n" + clean;
       continue;
     }
     if (/\d\s?[ap]\.?\s?m\.?\s?(\]|[-–—])/i.test(clean.slice(0, 40))) twelveHour = true;
@@ -174,6 +183,7 @@ export function parseWhatsApp(text: string, fileName = ""): ParsedChat {
       header,
       from,
       body: named ? (named[2] ?? "") : header.rest,
+      more: "",
       writtenByApp: WRITTEN_BY_APP.test(line),
     });
   }
@@ -187,19 +197,20 @@ export function parseWhatsApp(text: string, fileName = ""): ParsedChat {
   const spoken = new Map<string, number>();
   for (const d of drafts) if (d.from) spoken.set(d.from, (spoken.get(d.from) ?? 0) + 1);
 
-  const messages: RawMessage[] = [];
-  for (const d of drafts) {
-    if (!d.from) continue;
-    if (spoken.get(d.from)! <= 2 && NOTICE_NAME.test(d.from)) continue;
-    const day = toDay(d.header.date, order);
+  const lines: (RawMessage | Notice)[] = [];
+  for (const { header, from, body, more, writtenByApp } of drafts) {
+    const day = toDay(header.date, order);
     if (Number.isNaN(day)) continue;
-    const what = classify(d.body, d.writtenByApp);
-    if (!what) continue;
-    const [h, m, s] = d.header.clock;
-    messages.push({ at: day + ((h * 60 + m) * 60 + s) * 1000, from: d.from, ...what });
+    const [h, m, s] = header.clock;
+    const at = day + ((h * 60 + m) * 60 + s) * 1000;
+    const person = from && !(spoken.get(from)! <= 2 && NOTICE_NAME.test(from)) ? from : null;
+    const what = person ? classify(body + more, writtenByApp) : null;
+    const notice = (person ? body : header.rest) + more;
+    if (what) lines.push({ at, from: person!, ...what });
+    else if (!ENCRYPTED.test(notice)) lines.push([at, notice]);
   }
-  const cut = cutShort(drafts.map((d) => d.body));
-  return { source: "whatsapp", title, messages, ...(cut && { cut }) };
+  const cut = cutShort(drafts.map((d) => d.body + d.more));
+  return { source: "whatsapp", title, messages: withNotices(lines), ...(cut && { cut }) };
 }
 
 function tidyName(name: string): string {

@@ -161,6 +161,31 @@ describe("Messenger", () => {
     expect(chat.messages[3].kind).toBe("deleted");
     expect(chat.messages[4].kind).toBe("photo");
   });
+  it("tells what the app wrote from what people wrote, and drops neither", async () => {
+    const lines: [string, string][] = [
+      ["Zoë Lang", "I left the oven on"],
+      ["Zoë Lang", "you never sent a photo"],
+      ["Eli", "we missed the bus and mum added a dog to the group chat"],
+      ["Zoë Lang", "Zoë named the group Quiz."],
+      ["Eli", "Eli set the nickname for Zoë Lang to Boss."],
+      ["Eli", "Liked a message"],
+      ["Zoë Lang", "Zoë sent an attachment."],
+      ["Eli", ""],
+      ["Eli", "You sent an attachment."],
+    ];
+    const messages = Array.from({ length: 54 }, (_, i) => ({ sender_name: soup(lines[i % 9][0]), timestamp_ms: 1_767_600_000_000 + i * 60_000, content: soup(lines[i % 9][1]) || undefined }));
+    const chat = await openChat(file(JSON.stringify({ participants: [{ name: soup("Zoë Lang") }, { name: "Eli" }], title: "Quiz", messages }), "message_1.json"));
+    expect(chat.messages).toHaveLength(36);
+    expect(chat.messages.slice(0, 6).map((m) => [m.kind, m.text])).toEqual([
+      ["text", "I left the oven on"],
+      ["text", "you never sent a photo"],
+      ["text", "we missed the bus and mum added a dog to the group chat"],
+      ["media", ""],
+      ["empty", ""],
+      ["media", ""],
+    ]);
+    expect(chat.messages[2].notices!.map(([, text]) => text)).toEqual(["Zoë named the group Quiz.", "Eli set the nickname for Zoë Lang to Boss.", "Eli: Liked a message"]);
+  });
   it("repairs broken accents without touching good ones", () => {
     expect(fixMojibake(soup("naïve ❤️"))).toBe("naïve ❤️");
     expect(fixMojibake("naïve ❤️")).toBe("naïve ❤️");
@@ -341,6 +366,9 @@ it("splits what is too long for one message, and loses none of it", () => {
     expect(m.text.length).toBeLessThanOrEqual(30_000);
     expect(m.text.isWellFormed()).toBe(true);
   }
+  // What the app wrote after it comes after all of it.
+  const last = checked({ source: "whatsapp", title: null, messages: [...messages, { at: 31, from: "Eli", text: book, kind: "text", notices: [[32, "Eli left"]] }] }).messages.slice(30);
+  expect(last.map((m) => m.notices)).toEqual([...last.slice(1).map(() => undefined), [[32, "Eli left"]]]);
 });
 
 it("turns down more than it can carry, instead of leaving some of it out", () => {
@@ -368,6 +396,16 @@ it("reads Telegram's result.json, one chat or all of them", async () => {
 
   const all = await openExport([file(JSON.stringify({ chats: { list: [single] } }), "result.json")]);
   expect(all.type).toBe("choose");
+
+  const service = [
+    { id: 90, type: "service", date: "2026-01-05T14:01:30", actor: "Nora", action: "edit_group_title", title: "Quizteama" },
+    { id: 91, type: "service", date: "2026-01-05T14:01:40", actor: "Nora", action: "invite_members", members: ["Ben", null, "Mia"] },
+    { id: 92, type: "message", date: "2026-01-05T14:01:50", from: "Eli", text: "" },
+  ];
+  const renamed = await openChat(file(JSON.stringify({ ...single, messages: [...messages.slice(0, 2), ...service, ...messages.slice(2)] }), "result.json"));
+  expect(renamed.messages).toHaveLength(35);
+  expect(renamed.messages[1].notices!.map(([, text]) => text)).toEqual(["Nora: edit group title “Quizteama”", "Nora: invite members Ben, Mia"]);
+  expect(renamed.messages[2]).toMatchObject({ from: "Eli", kind: "empty" });
 
   // Somebody who has deleted their account still said what they said.
   const gone = messages.map((m, i) => (i % 2 ? { ...m, from: null, from_id: i % 4 === 1 ? "user7" : "user8" } : m));
@@ -398,6 +436,12 @@ describe("KakaoTalk", () => {
     expect(chat.title).toBe("민수");
     expect(chat.messages[0]).toEqual({ at: utc("2026-01-05T14:06"), from: "민수", text: "안녕", kind: "text" });
     expect(chat.messages[1].kind).toBe("photo");
+  });
+  it("keeps who came and went", async () => {
+    const body = repeat(["2026년 1월 5일 오후 2:06, 민수 : 안녕", "2026년 1월 5일 오후 2:07, 지은 : 응"], 16);
+    const chat = await openChat(file(`민수 님과 카카오톡 대화\n저장한 날짜 : 2026년 1월 5일 오후 8:00\n\n2026년 1월 5일 오후 2:06\n${body}\n2026년 1월 5일 오후 2:09, 민수님이 나갔습니다.`, "KakaoTalk.txt"));
+    expect(chat.messages).toHaveLength(32);
+    expect(chat.messages[31].notices).toEqual([[utc("2026-01-05T14:09"), "민수님이 나갔습니다."]]);
   });
   it("reads the Windows format", async () => {
     const body = repeat(["[민수] [오전 9:06] 안녕", "두번째 줄", "[지은] [오후 12:07] 응"], 16);

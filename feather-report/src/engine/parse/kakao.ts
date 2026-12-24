@@ -1,5 +1,6 @@
-import type { MessageKind, ParsedChat, RawMessage } from "../types";
+import type { MessageKind, Notice, ParsedChat, RawMessage } from "../types";
 import { hour24 } from "./dates";
+import { withNotices } from "./notices";
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const EN_DATE = String.raw`(?:[A-Z][a-z]+day, )?([A-Z][a-z]{2,8})\.? (\d{1,2}), (\d{4})`;
@@ -8,8 +9,8 @@ const CLOCK = String.raw`(?:(오전|오후)\s)?(\d{1,2}):(\d{2})(?:\s?([AP]M))?`
 
 /** Phones: "2026년 1월 5일 오후 2:06, 민수 : 안녕" */
 const PHONE = new RegExp(String.raw`^(?:${KO_DATE}|${EN_DATE})(?: at|,)?\s${CLOCK},\s(.{1,60}?)\s:\s([\s\S]*)$`);
-/** The same line with no speaker is a day heading or a notice. */
-const PHONE_NOTICE = new RegExp(String.raw`^(?:${KO_DATE}|${EN_DATE})(?: at|,)?\s${CLOCK}(?:,\s.*)?$`);
+/** The same line with no speaker is a day heading, or something the app wrote. */
+const PHONE_NOTICE = new RegExp(String.raw`^(?:${KO_DATE}|${EN_DATE})(?: at|,)?\s${CLOCK}(?:,\s(.*))?$`);
 /** Windows: a dashed line for each day, then "[민수] [오후 2:06] 안녕" */
 const PC_DAY = new RegExp(String.raw`^-{5,}\s(?:${KO_DATE}|${EN_DATE}).*-{5,}$`);
 const PC_LINE = new RegExp(String.raw`^\[(.{1,60}?)\] \[${CLOCK}\] ([\s\S]*)$`);
@@ -45,22 +46,26 @@ function dayFrom(m: RegExpExecArray, i: number): number {
   return Date.UTC(Number(m[i + 5]), month, Number(m[i + 4]));
 }
 
-function push(messages: RawMessage[], at: number, from: string, body: string) {
+/** The time of day in a line from a phone. */
+const clockIn = (m: RegExpExecArray): number => (hour24(Number(m[8]), m[7] ?? m[10]) * 60 + Number(m[9])) * 60_000;
+
+/** A message, or something the app wrote when it has nobody's name on it. */
+function read(at: number, from: string, body: string): RawMessage | Notice {
   const text = body.trim();
-  if (!text || !from) return;
-  const kind = MEDIA.find(([, re]) => re.test(text))?.[0] ?? "text";
-  messages.push({ at, from: from.trim(), text: kind === "text" ? text : "", kind });
+  if (!from.trim()) return [at, text];
+  const kind = text ? (MEDIA.find(([, re]) => re.test(text))?.[0] ?? "text") : "empty";
+  return { at, from: from.trim(), text: kind === "text" ? text : "", kind };
 }
 
 function parseCsv(text: string): RawMessage[] {
-  const messages: RawMessage[] = [];
+  const lines: (RawMessage | Notice)[] = [];
   const body = text.replace(CSV_HEAD, "");
   const row = /(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d):(\d\d),(?:"((?:[^"]|"")*)"|([^,\r\n]*)),(?:"((?:[^"]|"")*)"|([^\r\n]*))(?:\r?\n|$)/g;
   for (const m of body.matchAll(row)) {
     const at = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
-    push(messages, at, (m[7] ?? m[8]).replace(/""/g, '"'), (m[9] ?? m[10]).replace(/""/g, '"'));
+    lines.push(read(at, (m[7] ?? m[8]).replace(/""/g, '"'), (m[9] ?? m[10]).replace(/""/g, '"')));
   }
-  return messages;
+  return withNotices(lines);
 }
 
 export function parseKakao(text: string): ParsedChat {
@@ -85,8 +90,7 @@ export function parseKakao(text: string): ParsedChat {
     }
     const phone = PHONE.exec(line);
     if (phone) {
-      const minutes = hour24(Number(phone[8]), phone[7] ?? phone[10]) * 60 + Number(phone[9]);
-      drafts.push({ at: dayFrom(phone, 1) + minutes * 60_000, from: phone[11], body: phone[12] });
+      drafts.push({ at: dayFrom(phone, 1) + clockIn(phone), from: phone[11], body: phone[12] });
       open = true;
       continue;
     }
@@ -97,13 +101,13 @@ export function parseKakao(text: string): ParsedChat {
       open = true;
       continue;
     }
-    if (PHONE_NOTICE.test(line)) {
+    const notice = PHONE_NOTICE.exec(line);
+    if (notice) {
+      if (notice[11]) drafts.push({ at: dayFrom(notice, 1) + clockIn(notice), from: "", body: notice[11] });
       open = false;
       continue;
     }
     if (open) drafts[drafts.length - 1].body += "\n" + line;
   }
-  const messages: RawMessage[] = [];
-  for (const d of drafts) push(messages, d.at, d.from, d.body);
-  return { source: "kakaotalk", title: title?.trim() || null, messages };
+  return { source: "kakaotalk", title: title?.trim() || null, messages: withNotices(drafts.map((d) => read(d.at, d.from, d.body))) };
 }

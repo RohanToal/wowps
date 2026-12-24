@@ -1,5 +1,6 @@
-import type { MessageKind, ParsedChat, RawMessage, Source } from "../types";
+import type { MessageKind, Notice, ParsedChat, RawMessage, Source } from "../types";
 import { wallClock } from "./dates";
+import { withNotices } from "./notices";
 
 /**
  * Instagram and Messenger export JSON where every byte of UTF-8 became its own character,
@@ -59,9 +60,18 @@ export function isMetaThread(json: unknown): json is MetaThread {
   );
 }
 
-/** Lines the app writes in people's names: "Liked a message", "Ana sent an attachment." */
-const APP_LINE =
-  /^(liked a message|reacted .{1,12} to your message|you (sent|shared) an? |.{1,60} (sent an attachment|shared a (story|post|reel)|sent a (photo|video|voice message|sticker|GIF))\.?$|.{1,60} (changed|set|named|added|removed|left|joined|started|missed) (the|your|you|a|an) )/i;
+/** The app writes lines of its own in people's names. "Ana sent an attachment." stands for something that was sent… */
+const SENT = /^(sent|shared) an? (attachment|story|post|reel|photo|video|voice message|sticker|GIF|link|(live )?location)\.?$/i;
+/** …"Ana named the group Quiz." and "Liked a message" are about the chat. */
+const HAPPENED =
+  /^((changed|set) (the (chat )?theme|the group photo|the emoji|the quick reaction|the nickname|your nickname)|cleared the nickname|named the group|removed the group name|(added|removed) .{1,80} (to|from) the group|(left|joined|created) the (group|(video |audio )?(call|chat))|(started|missed) (an?|your) (video |voice |audio |group )?(call|chat)|pinned a message|turned (on|off) )/i;
+const REACTED = /^(Liked a message|Reacted .{1,12} to your message)\.?$/;
+
+/** The rest of a line that begins with the name of whoever sent it, or with "You". What people write hardly ever does. */
+function afterName(text: string, from: string): string {
+  const name = ["You", from, from.split(/\s/)[0]].find((n) => text.startsWith(`${n} `));
+  return name ? text.slice(name.length + 1) : "";
+}
 
 function kindOf(m: MetaMessage): MessageKind {
   if (m.is_unsent || m.isUnsent) return "deleted";
@@ -92,6 +102,8 @@ interface Found extends RawMessage {
   /** To the millisecond. */
   exact: number;
   file: number;
+  /** Not a message, but something the app wrote. */
+  notice: boolean;
 }
 
 /** One conversation can be split over message_1.json, message_2.json and so on. */
@@ -104,24 +116,28 @@ export function parseMeta(parts: MetaThread[], source: Extract<Source, "instagra
       if (!from || !at) continue;
       let kind = kindOf(m);
       let text = fixMojibake(m.content ?? m.text ?? "").trim();
-      if (APP_LINE.test(text)) {
-        if (/^(liked a message|reacted)/i.test(text)) continue;
-        if (kind === "text" && !m.share) continue;
+      const said = afterName(text, from);
+      const notice = kind === "text" && !m.share && (REACTED.test(text) || HAPPENED.test(said));
+      if (SENT.test(said)) {
         text = "";
+        if (kind === "text" && !m.share) kind = "media";
       }
       if (kind === "text" && m.share) {
         text = [text, fixMojibake(m.share.link ?? "")].filter(Boolean).join(" ");
         if (!text) kind = "media";
       }
       if (kind === "call" || kind === "missed" || kind === "deleted") text = "";
-      if (kind === "text" && !text) continue;
-      found.push({ at: wallClock(at), from, text, kind, exact: at, file });
+      if (kind === "text" && !text) kind = "empty";
+      found.push({ at: wallClock(at), from, text, kind, exact: at, file, notice });
     }
   });
   found.sort((a, b) => a.at - b.at || a.exact - b.exact);
   const head = parts[0];
   const title = fixMojibake(head?.title ?? head?.threadName ?? "").trim() || null;
-  return { source, title, messages: once(found).map(({ at, from, text, kind }) => ({ at, from, text, kind })) };
+  const lines = once(found).map(({ at, from, text, kind, notice }): RawMessage | Notice =>
+    notice ? [at, REACTED.test(text) ? `${from}: ${text}` : text] : { at, from, text, kind },
+  );
+  return { source, title, messages: withNotices(lines) };
 }
 
 /**

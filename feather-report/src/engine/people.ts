@@ -95,7 +95,7 @@ export function buildChat(
     me: drafts.indexOf(me),
     messages: parsed.messages
       .filter((m) => who.has(m.from))
-      .map(({ at, from, text, kind: type }) => ({ at, who: who.get(from)!, text, kind: type })),
+      .map(({ from, ...m }) => ({ ...m, who: who.get(from)! })),
     ...(parsed.holes && { holes: parsed.holes }),
     ...(parsed.cut && { cut: parsed.cut }),
   };
@@ -138,13 +138,13 @@ export function addMore(chat: Chat, parsed: ParsedChat): { chat: Chat; added: nu
   const people = [...chat.people];
   const who = new Map(main.map((name, id) => [name, id]));
   const strangers: string[] = [];
-  const messages = joined.messages.map(({ from, at, text, kind }) => {
+  const messages = joined.messages.map(({ from, ...m }) => {
     if (!who.has(from)) {
       who.set(from, people.length);
       people.push({ id: people.length, name: from, aliases: [from] });
       strangers.push(from);
     }
-    return { at, who: who.get(from)!, text, kind };
+    return { ...m, who: who.get(from)! };
   });
   return { chat: { ...chat, people, messages, holes: joined.holes, cut: joined.cut }, added: messages.length - chat.messages.length, strangers };
 }

@@ -136,6 +136,7 @@ const SENT: Record<Exclude<MessageKind, "text">, string> = {
   place: "Location",
   contact: "Contact",
   poll: "Poll",
+  empty: "Not in the export",
 };
 
 export interface Said {

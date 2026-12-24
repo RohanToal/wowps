@@ -56,6 +56,7 @@ export function facts(chat: Chat, stats: Stats, from = 0): string[] {
       p.voice > 0 && `${p.voice} voice notes`,
       p.stickers > 0 && `${p.stickers} stickers or GIFs`,
       p.deleted > 0 && `deleted ${p.deleted}`,
+      p.empty > 0 && `${thousands(p.empty)} that are empty in the export${chat.source === "whatsapp" ? " (a call, the first of several photos sent together, or something to be seen once: it does not say which)" : ""}`,
       p.nights > 0 && `${p.nights} sent between midnight and 5am`,
       p.longest && p.longest.words > 40 && `longest message ${number(p.longest.id)} at ${p.longest.words} words`,
       p.emojis.length > 0 && `top emoji ${p.emojis.slice(0, 4).map(([e, c]) => `${e} ${c}`).join(", ")}`,

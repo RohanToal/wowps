@@ -293,7 +293,7 @@ export function checked(chat: ParsedChat, least = MIN_MESSAGES): ParsedChat {
 }
 
 /** Whoever pastes a whole book into a chat gets it back as several messages in a row. */
-function inPieces(m: RawMessage): RawMessage[] {
+function inPieces({ notices, ...m }: RawMessage): RawMessage[] {
   const pieces: RawMessage[] = [];
   let rest = m.text;
   while (rest.length > LONGEST) {
@@ -304,5 +304,7 @@ function inPieces(m: RawMessage): RawMessage[] {
     pieces.push({ ...m, kind: pieces.length ? "text" : m.kind, text: rest.slice(0, end) });
     rest = rest.slice(end).trimStart();
   }
-  return rest ? [...pieces, { ...m, kind: pieces.length ? "text" : m.kind, text: rest }] : pieces;
+  if (rest || !pieces.length) pieces.push({ ...m, kind: pieces.length ? "text" : m.kind, text: rest });
+  if (notices) pieces[pieces.length - 1].notices = notices;
+  return pieces;
 }

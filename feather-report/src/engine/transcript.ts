@@ -1,6 +1,6 @@
 import { startsEarlier } from "./files";
-import { clock, dayOf, holeBefore, longDate } from "./stats";
-import type { Chat, Message, MessageKind } from "./types";
+import { clock, dayOf, holeBefore, longDate, shortDate } from "./stats";
+import type { Chat, Message, MessageKind, Notice } from "./types";
 
 /** How messages look to a writer. Nothing in here ever leaves one out or cuts one short. */
 
@@ -19,12 +19,17 @@ const STAND_IN: Record<MessageKind, string> = {
   place: "[location]",
   contact: "[contact]",
   poll: "[poll]",
+  empty: "[empty in the export]",
 };
 
 export const sayMessage = (m: Pick<Message, "text" | "kind">): string => [STAND_IN[m.kind], m.text].filter(Boolean).join(" ");
 
 /** Some messages in a row: the position of the first, and one past the last. */
 export type Span = [from: number, to: number];
+
+/** What the app wrote after a message. */
+const sayNotice = ([at, text]: Notice, m: Message): string =>
+  `-- ${dayOf(at) === dayOf(m.at) ? "" : `${shortDate(at)} `}${clock(at)} ${text.replace(/\n+/g, " / ")}\n`;
 
 /** One message with its number, under a heading when a new day starts. `first` is where the numbering starts. */
 export function line(chat: Chat, i: number, before: Message | undefined, first = 0): string {
@@ -33,7 +38,7 @@ export function line(chat: Chat, i: number, before: Message | undefined, first =
   const day = before && dayOf(before.at) === dayOf(m.at) ? "" : `${hole}== ${longDate(m.at)}\n`;
   // The time is left out when little of it has passed. It adds up over ten thousand messages.
   const time = before && m.at - before.at < 3 * 60_000 ? "" : `${clock(m.at)} `;
-  return `${day}#${first + i + 1} ${time}${chat.people[m.who].name}: ${sayMessage(m).replace(/\n+/g, " / ")}\n`;
+  return `${day}#${first + i + 1} ${time}${chat.people[m.who].name}: ${sayMessage(m).replace(/\n+/g, " / ")}\n${(m.notices ?? []).map((n) => sayNotice(n, m)).join("")}`;
 }
 
 /** Messages word for word: all of them, or only the given spans with a mark where others lie between. */

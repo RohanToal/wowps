@@ -44,9 +44,12 @@ describe("WhatsApp on iPhone", () => {
       ["missed", ""],
     ]);
   });
-  it("leaves out what the app wrote", () => {
+  it("knows what the app wrote from what people wrote, and keeps it", () => {
     expect(messages.some((m) => m.from === "Quiz Team")).toBe(false);
     expect(messages.some((m) => /changed the group/.test(m.text))).toBe(false);
+    expect(messages.find((m) => m.kind === "missed")!.notices).toEqual([[utc("2026-01-05T14:11:00"), "Dev changed the group name to “Quizteama”"]]);
+    // Everybody has this one.
+    expect(JSON.stringify(messages)).not.toMatch(/end-to-end/);
   });
 });
 
@@ -71,6 +74,36 @@ describe("WhatsApp on Android", () => {
     expect(messages[1].kind).toBe("media");
     expect(messages[2]).toMatchObject({ kind: "photo", text: "our table" });
     expect(messages[4].kind).toBe("voice");
+  });
+});
+
+describe("what an Android export gives a name and a time and nothing else", () => {
+  const messages = parse([
+    `05/01/2026, 14:05 - Ines created group "Quiz: the sequel"`,
+    `05/01/2026, 14:05 - Ines added you`,
+    `05/01/2026, 14:06 - Ines: hello`,
+    `06/01/2026, 06:30 - Tobes: `,
+    `06/01/2026, 06:31 - Tobes:`,
+    `06/01/2026, 06:40 - Ines: I'm up`,
+    `06/01/2026, 09:00 - Tobes: `,
+    `06/01/2026, 09:00 - Tobes: <Media omitted>`,
+    `06/01/2026, 09:00 - Tobes: <Media omitted>`,
+    `06/01/2026, 19:06 - Ines: that's it`,
+    `06/01/2026, 19:06 - You blocked this person`,
+    `06/01/2026, 19:08 - You unblocked this person`,
+    `06/01/2026, 19:08 - Tobes: hello?`,
+  ]);
+  it("counts as a message, like any other", () => {
+    expect(messages.map((m) => m.kind)).toEqual(["text", "empty", "empty", "text", "empty", "media", "media", "text", "text"]);
+    expect(messages[1]).toEqual({ at: utc("2026-01-06T06:30"), from: "Tobes", text: "", kind: "empty" });
+  });
+  it("and what it wrote itself stays between the messages it came between", () => {
+    expect(messages[0].notices).toEqual([
+      [utc("2026-01-05T14:05"), `Ines created group "Quiz: the sequel"`],
+      [utc("2026-01-05T14:05"), "Ines added you"],
+    ]);
+    expect(messages[7].notices!.map(([, text]) => text)).toEqual(["You blocked this person", "You unblocked this person"]);
+    expect(messages.filter((m) => m.notices)).toHaveLength(2);
   });
 });
 

@@ -25,7 +25,8 @@ export type MessageKind =
   | "deleted"
   | "place"
   | "contact"
-  | "poll";
+  | "poll"
+  | "empty"; // the export has a name and a time for it, and nothing else
 
 /**
  * Times are "wall clock" milliseconds: the time shown on the phone, stored as if it were UTC.
@@ -37,7 +38,11 @@ export interface RawMessage {
   from: string;
   text: string;
   kind: MessageKind;
+  notices?: Notice[];
 }
+
+/** What the app itself wrote after a message and before the next one: that someone left, or was blocked. */
+export type Notice = [at: number, text: string];
 
 export interface ParsedChat {
   source: Source;
@@ -76,6 +81,7 @@ export interface Message {
   who: number;
   text: string;
   kind: MessageKind;
+  notices?: Notice[];
 }
 
 export interface Chat {

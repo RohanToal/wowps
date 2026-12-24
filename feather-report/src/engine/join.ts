@@ -1,5 +1,5 @@
 import { bothFiles, coversOneYear, holesBetween, missingFiles } from "./files";
-import type { Cut, Hole, ParsedChat, RawMessage } from "./types";
+import type { Cut, Hole, Notice, ParsedChat, RawMessage } from "./types";
 
 /** Puts exports of one chat together: an older one with a newer one, or one that came in several files. */
 
@@ -91,7 +91,12 @@ function translate(chat: ParsedChat, other: ParsedChat): ParsedChat | null {
     me: other.me && named(other.me),
     holes: other.holes?.map(([a, b]): Hole => [a + travelled, b + travelled]),
     cut: other.cut?.why === "part" ? { ...other.cut, here: other.cut.here.map(([n, a, b]) => [n, a + travelled, b + travelled]) } : other.cut,
-    messages: other.messages.map((m) => ({ ...m, at: m.at + travelled, from: named(m.from) })),
+    messages: other.messages.map(({ notices, ...m }) => ({
+      ...m,
+      at: m.at + travelled,
+      from: named(m.from),
+      ...(notices && { notices: notices.map(([at, text]): Notice => [at + travelled, text]) }),
+    })),
   };
 }
 

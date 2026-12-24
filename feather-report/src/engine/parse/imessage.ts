@@ -167,7 +167,7 @@ async function readThread(
       kind = "deleted";
       body = "";
     }
-    if (kind === "text" && !body) return;
+    if (kind === "text" && !body) kind = "empty";
     messages.push({ at: wallClock(appleTime(date)), from, text: body, kind });
   });
   messages.sort((a, b) => a.at - b.at);
@@ -216,7 +216,7 @@ export function parseExporterText(text: string, fileName: string): ParsedChat {
       return false;
     });
     const said = words.join("\n").trim();
-    if (kind === "text" && !said) continue;
+    if (kind === "text" && !said) kind = "empty";
     messages.push({ at, from, text: said, kind });
   }
   const title = fileName.replace(/\.txt$/i, "").trim() || null;
@@ -257,7 +257,9 @@ export function parseMessagesCsv(text: string): Conversation[] {
     const said = (row[at.text] ?? "").trim();
     const attached = (row[at.attachment] ?? "").trim().toLowerCase();
     const kind: MessageKind = !attached
-      ? "text"
+      ? said
+        ? "text"
+        : "empty"
       : /image|photo/.test(attached)
         ? "photo"
         : /video/.test(attached)
@@ -265,7 +267,6 @@ export function parseMessagesCsv(text: string): Conversation[] {
           : /audio|voice/.test(attached)
             ? "voice"
             : "file";
-    if (kind === "text" && !said) continue;
     chats.get(title)!.messages.push({ at: when, from, text: said, kind });
   }
   return [...chats]

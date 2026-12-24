@@ -18,6 +18,8 @@ export interface PersonStats {
   voice: number;
   stickers: number;
   deleted: number;
+  /** With a name and a time in the export, and nothing else. */
+  empty: number;
   questions: number;
   laughs: number;
   sorries: number;
@@ -169,6 +171,7 @@ export function measure(chat: Chat): Stats {
     voice: 0,
     stickers: 0,
     deleted: 0,
+    empty: 0,
     questions: 0,
     laughs: 0,
     sorries: 0,
@@ -212,6 +215,7 @@ export function measure(chat: Chat): Stats {
     if (m.kind === "voice") p.voice++;
     if (m.kind === "sticker" || m.kind === "gif") p.stickers++;
     if (m.kind === "deleted") p.deleted++;
+    if (m.kind === "empty") p.empty++;
 
     const before = messages[i - 1];
     if (before) {

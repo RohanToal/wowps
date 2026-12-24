@@ -1,14 +1,14 @@
 import { MOST_FILES } from "./files";
-import type { Chat, ChatKind, Cut, Hole, Message, MessageKind, ParsedChat, RawMessage, Source } from "./types";
+import type { Chat, ChatKind, Cut, Hole, Message, MessageKind, Notice, ParsedChat, RawMessage, Source } from "./types";
 
 /** Chats travel as arrays without field names. It halves the size of a long one. */
-type Packed<Who> = [at: number, who: Who, text: string, kind?: MessageKind];
+type Packed<Who> = [at: number, who: Who, text: string, kind?: MessageKind, notices?: Notice[]];
 
 const KINDS: ChatKind[] = ["love", "group", "friend", "family", "work", "other"];
 const SOURCES: Source[] = ["whatsapp", "imessage", "instagram", "messenger", "telegram", "line", "kakaotalk"];
 const MESSAGE_KINDS = new Set<string>([
   "text", "photo", "video", "voice", "sticker", "gif", "file", "media",
-  "call", "missed", "deleted", "place", "contact", "poll",
+  "call", "missed", "deleted", "place", "contact", "poll", "empty",
 ] satisfies MessageKind[]);
 
 /** More than this is refused when the file is opened, and here. Nothing is ever left out quietly. */
@@ -16,6 +16,11 @@ export const MOST_MESSAGES = 1_000_000;
 const LONGEST_TEXT = 66_000;
 const YEAR_2000 = Date.UTC(2000, 0, 1);
 const YEAR_2100 = Date.UTC(2100, 0, 1);
+
+const packed = <Who>(who: Who, { at, text, kind, notices }: Omit<Message, "who">): Packed<Who> =>
+  notices ? [at, who, text, kind, notices] : kind === "text" ? [at, who, text] : [at, who, text, kind];
+
+const unpacked = ([at, , text, kind = "text", notices]: Packed<unknown>): Omit<Message, "who"> => ({ at, text, kind, ...(notices && { notices }) });
 
 export function pack(chat: Chat) {
   return {
@@ -25,7 +30,7 @@ export function pack(chat: Chat) {
     title: chat.title,
     me: chat.me,
     people: chat.people.map((p) => [p.name, ...p.aliases.filter((a) => a !== p.name)]),
-    messages: chat.messages.map((m): Packed<number> => (m.kind === "text" ? [m.at, m.who, m.text] : [m.at, m.who, m.text, m.kind])),
+    messages: chat.messages.map((m) => packed(m.who, m)),
     holes: chat.holes,
     cut: chat.cut,
   };
@@ -38,7 +43,7 @@ export function packMore(chat: ParsedChat) {
     source: chat.source,
     title: chat.title ?? undefined,
     me: chat.me,
-    messages: chat.messages.map((m): Packed<string> => (m.kind === "text" ? [m.at, m.from, m.text] : [m.at, m.from, m.text, m.kind])),
+    messages: chat.messages.map((m) => packed(m.from, m)),
     holes: chat.holes,
     cut: chat.cut,
   };
@@ -52,6 +57,8 @@ function must(ok: unknown): asserts ok {
 
 const isName = (s: unknown): s is string => typeof s === "string" && s.length > 0 && s.length <= 200;
 const isTime = (at: unknown): at is number => Number.isFinite(at) && (at as number) > YEAR_2000 && (at as number) < YEAR_2100;
+
+const isNotice = (n: unknown): n is Notice => Array.isArray(n) && n.length === 2 && isTime(n[0]) && typeof n[1] === "string" && n[1].length <= 500;
 
 const isCount = (n: unknown, most: number) => Number.isInteger(n) && (n as number) > 0 && (n as number) <= most;
 
@@ -90,7 +97,7 @@ export function unpack(input: unknown): Chat {
     title: p.title,
     people,
     me: p.me as number,
-    messages: messages.map(([at, who, text, kind]): Message => ({ at, who, text, kind: kind ?? "text" })),
+    messages: messages.map((m): Message => ({ ...unpacked(m), who: m[1] })),
     ...readGaps(p),
   };
 }
@@ -106,7 +113,7 @@ export function unpackMore(input: unknown): ParsedChat {
     source: p.source as Source,
     title: (p.title as string | undefined) ?? null,
     me: p.me as string | undefined,
-    messages: messages.map(([at, from, text, kind]): RawMessage => ({ at, from, text, kind: kind ?? "text" })),
+    messages: messages.map((m): RawMessage => ({ ...unpacked(m), from: m[1] })),
     ...readGaps(p),
   };
 }
@@ -116,11 +123,12 @@ function readMessages<Who>(list: unknown, isWho: (who: unknown) => who is Who): 
   let last = 0;
   let sorted = true;
   for (const m of list) {
-    must(Array.isArray(m) && m.length >= 3 && m.length <= 4);
-    const [at, who, text, kind] = m as unknown[];
+    must(Array.isArray(m) && m.length >= 3 && m.length <= 5);
+    const [at, who, text, kind, notices] = m as unknown[];
     must(isTime(at));
     must(isWho(who) && typeof text === "string" && text.length <= LONGEST_TEXT);
     must(kind === undefined || MESSAGE_KINDS.has(kind as string));
+    must(notices === undefined || (Array.isArray(notices) && notices.every(isNotice)));
     if (at < last) sorted = false;
     last = at;
   }

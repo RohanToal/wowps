@@ -117,6 +117,20 @@ describe("transcripts", () => {
     expect(transcript(small, [[1, 2], [4, 5]], 100)).toBe("[…]\n== Mon 5 Jan 2026\n#102 09:01 Eli: two / lines\n[…]\n== Tue 6 Jan 2026\n#105 07:01 Eli: ok\n");
     expect(transcript(small, [])).toBe("[…]\n");
   });
+  it("show what the app wrote, and what the export has no words for", () => {
+    const chat = chatOf([
+      ["2026-01-05T09:00", 0, "that's it"],
+      ["2026-01-09T10:00", 1, "", "empty"],
+    ]);
+    chat.messages[0].notices = [
+      [utc("2026-01-05T09:01"), "You blocked this person"],
+      [utc("2026-01-07T08:00"), "Nora changed the group name\nto Quiz"],
+    ];
+    expect(transcript(chat)).toBe(
+      "== Mon 5 Jan 2026\n#1 09:00 Nora: that's it\n-- 09:01 You blocked this person\n-- 7 Jan 2026 08:00 Nora changed the group name / to Quiz\n== Fri 9 Jan 2026\n#2 10:00 Eli: [empty in the export]\n",
+    );
+    expect(facts(chat, measure(chat)).join("\n")).toMatch(/Eli: 1 messages .*; 1 that are empty in the export \(a call/);
+  });
 });
 
 describe("people", () => {

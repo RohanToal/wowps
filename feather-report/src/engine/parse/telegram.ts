@@ -1,4 +1,5 @@
-import type { MessageKind, ParsedChat, RawMessage } from "../types";
+import type { MessageKind, Notice, ParsedChat, RawMessage } from "../types";
+import { withNotices } from "./notices";
 
 type TextPart = string | { type?: string; text?: string };
 
@@ -9,6 +10,8 @@ interface TelegramMessage {
   from_id?: string;
   actor?: string;
   action?: string;
+  title?: string;
+  members?: (string | null)[];
   text?: string | TextPart[];
   photo?: unknown;
   file?: unknown;
@@ -61,7 +64,7 @@ function kindOf(m: TelegramMessage): MessageKind {
 }
 
 export function parseTelegram(chat: TelegramChat): ParsedChat {
-  const messages: RawMessage[] = [];
+  const lines: (RawMessage | Notice)[] = [];
   // Whoever has deleted their account has no name any more. What they wrote is still there.
   const gone = new Map<string, string>();
   const nameless = (id = "") => {
@@ -74,15 +77,19 @@ export function parseTelegram(chat: TelegramChat): ParsedChat {
     if (Number.isNaN(at)) continue;
     if (m.type === "service") {
       if (m.action === "phone_call" && m.actor) {
-        messages.push({ at, from: m.actor, text: "", kind: m.duration_seconds ? "call" : "missed" });
+        lines.push({ at, from: m.actor, text: "", kind: m.duration_seconds ? "call" : "missed" });
+      } else if (m.action) {
+        // "Ines: edit group title “Quizteama”", "Ines: invite members Ben, Mia"
+        const about = [m.title && `“${m.title}”`, m.members?.filter(Boolean).join(", ")].filter(Boolean).join(" ");
+        lines.push([at, `${m.actor ? `${m.actor}: ` : ""}${m.action.replaceAll("_", " ")} ${about}`]);
       }
       continue;
     }
     const from = m.from?.trim() || nameless(m.from_id);
-    const kind = kindOf(m);
+    let kind = kindOf(m);
     const text = kind === "poll" ? (m.poll?.question ?? "") : kind === "sticker" ? "" : plain(m.text).trim();
-    if (kind === "text" && !text) continue;
-    messages.push({ at, from, text, kind });
+    if (kind === "text" && !text) kind = "empty";
+    lines.push({ at, from, text, kind });
   }
-  return { source: "telegram", title: chat.name?.trim() || null, messages };
+  return { source: "telegram", title: chat.name?.trim() || null, messages: withNotices(lines) };
 }
