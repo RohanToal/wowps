@@ -1,6 +1,7 @@
 import { isSpecies, type Species } from "./birds";
 import type { Material, Part } from "./material";
 import type { Stats } from "./stats";
+import type { Span } from "./transcript";
 import type { MessageKind } from "./types";
 
 /**
@@ -76,6 +77,10 @@ export const COMPARISONS: Record<Comparison, string> = {
 };
 
 const MOST_QUOTED = 12;
+const LONGEST_QUOTED = 900;
+
+/** Splits a text at *this* and **this**, which end up at the odd places. */
+export const STRESSED = /(\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/g;
 
 /** Straight quotes to printed ones. For what a writer wrote: messages are quoted exactly as they were sent. */
 export const curly = (text: string): string =>
@@ -140,6 +145,65 @@ function comparison(kind: string, parts: Part[]): Chart | null {
   return rows.length >= 2 ? { kind: "chats", measure: kind, rows } : null;
 }
 
+const SAME: Record<string, string> = { "“": '"', "”": '"', "„": '"', "‘": "'", "’": "'", "`": "'", "–": "-", "—": "-" };
+
+/** What has to be equal for two texts to say the same, and where each letter of it stands. Writers see line breaks as slashes. */
+function bare(text: string): { letters: string; at: number[] } {
+  let letters = "";
+  const at: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    if (/[\s/]/.test(text[i])) continue;
+    const small = text[i].toLowerCase();
+    letters += SAME[text[i]] ?? (small.length === 1 ? small : text[i]);
+    at.push(i);
+  }
+  return { letters, at };
+}
+
+const LETTER = /[\p{L}\p{N}]/u;
+
+/**
+ * The piece of a message that a writer picked out, exactly as it was sent, with dots where something was
+ * left out. Null when the message doesn't say that.
+ */
+export function pieceOf(text: string, words: string): string | null {
+  const { letters, at } = bare(text);
+  const inWord = (i: number) => i > 0 && LETTER.test(text[i - 1]) && LETTER.test(text[i] ?? "");
+  const find = (piece: string, after: number): Span | null => {
+    const wanted = bare(piece).letters;
+    // A full stop at the end is easily added to a message that has none.
+    for (const w of new Set([wanted, wanted.replace(/[.,;:!?]+$/, "")])) {
+      let spare: Span | null = null;
+      for (let i = w ? letters.indexOf(w, after) : -1; i >= 0; i = letters.indexOf(w, i + 1)) {
+        // Not in the middle of a word if there is a better place. Some languages have no spaces to go by.
+        if (!inWord(at[i]) && !inWord(at[i + w.length - 1] + 1)) return [i, i + w.length];
+        spare ??= [i, i + w.length];
+      }
+      if (spare) return spare;
+    }
+    return null;
+  };
+  // Dots may be the writer's, for what they skipped, or they may be in the message.
+  for (const pieces of [[words], words.split(/…|\.{3,}/).filter((p) => p.trim())]) {
+    const found: Span[] = [];
+    for (const piece of pieces) {
+      const next = find(piece, found[found.length - 1]?.[1] ?? 0);
+      if (next) found.push(next);
+      else break;
+    }
+    if (!found.length || found.length < pieces.length) continue;
+    let end = 0;
+    const said = found.map(([from, to]) => {
+      end = at[to - 1] + 1;
+      while (/[.!?…]/.test(text[end] ?? "")) end++;
+      return text.slice(at[from], end);
+    });
+    const after = text.slice(end).trim() ? (/[.!?…]/.test(text[end - 1]) ? " …" : "…") : "";
+    return `${found[0][0] > 0 ? "…" : ""}${said.join(" … ")}${after}`;
+  }
+  return null;
+}
+
 /** "1042-1049, 1051" to message positions. */
 function quotedIds(spec: string, total: number): number[] {
   const ids: number[] = [];
@@ -175,7 +239,11 @@ export function assemble(raw: string, { chat, parts, facts }: Material, finished
     // The last line is still being written. Hold it back until it can't turn out to be a mark.
     const last = lines[lines.length - 1];
     if (last.trim().length < 8 || /^\s*(\[|#|\**(NEXT|TITLE|DEK))/.test(last)) lines.pop();
-    else lines[lines.length - 1] = last.replace(/\*+$|\[\[?.*$/, "");
+    else {
+      const runs = last.replace(/\*+$|\[\[?.*$/, "").split(STRESSED);
+      // Stars that haven't been closed yet can only be in what comes after the last pair.
+      lines[lines.length - 1] = [...runs.slice(0, -1), runs[runs.length - 1].replace(/(?<=\S.*)\*+|^\*+(?=\S)/g, "")].join("");
+    }
   }
 
   let paragraph: string[] = [];
@@ -255,7 +323,9 @@ export function assemble(raw: string, { chat, parts, facts }: Material, finished
       case "verdict":
         return a ? { type: "verdict", text: curly([a, b, c, ...rest].filter(Boolean).join(" ")) } : null;
       default: {
-        let ids = quotedIds(kind, chat.messages.length);
+        // [[1042 "some of the words"]] shows only those. Words nobody sent are never shown.
+        const [, numbers = "", words] = /^([\d\s#,–—-]+)(?:["“”'‘’„](.*?)["“”'’]?)?$/.exec(kind) ?? [];
+        let ids = quotedIds(numbers, chat.messages.length);
         if (!ids.length) return null;
         const place = parts.findLastIndex((p) => ids[0] >= p.from);
         // Message numbers run on from one chat to the next. A quotation doesn't.
@@ -264,8 +334,9 @@ export function assemble(raw: string, { chat, parts, facts }: Material, finished
           type: "exhibit",
           ...(several && { chat: place }),
           messages: ids.map((i) => {
-            const { who, at, text, kind: type } = chat.messages[i];
-            return { who, at, text: text.length > 900 ? `${text.slice(0, 900)}…` : text, kind: type };
+            const { who, at, text: whole, kind: type } = chat.messages[i];
+            const text = (words && ids.length === 1 && pieceOf(whole, words)) || whole;
+            return { who, at, text: text.length > LONGEST_QUOTED ? `${text.slice(0, LONGEST_QUOTED)}…` : text, kind: type };
           }),
           caption: curly(fields.slice(1).join(" ")),
         };
@@ -277,11 +348,12 @@ export function assemble(raw: string, { chat, parts, facts }: Material, finished
 /** The report as plain text, for copying. */
 export function asText(doc: ReportDoc, footer: string): string {
   const name = (id: number) => doc.people[id]?.name ?? "";
+  const plain = (text: string) => text.replace(/\*/g, "");
   const out = [doc.title, doc.dek, ""];
   for (const b of doc.blocks) {
     if (b.type === "heading") out.push("", b.text.toUpperCase(), "");
-    if (b.type === "text" || b.type === "verdict") out.push(b.text.replace(/\*/g, ""), "");
-    if (b.type === "list") out.push(...b.items.map((i) => `• ${i}`), "");
+    if (b.type === "text" || b.type === "verdict") out.push(plain(b.text), "");
+    if (b.type === "list") out.push(...b.items.map((i) => `• ${plain(i)}`), "");
     if (b.type === "draft") out.push(`  Not sent yet: ${b.text}`, "");
     if (b.type === "exhibit") {
       if (b.chat !== undefined) out.push(`  From ${doc.chats?.[b.chat]}`);
@@ -289,7 +361,7 @@ export function asText(doc: ReportDoc, footer: string): string {
       out.push(b.caption && `  (${b.caption})`, "");
     }
     if (b.type === "stat") out.push(`${b.value}: ${b.label}`, "");
-    if (b.type === "card") out.push(`${b.chat === undefined ? name(b.who!) : doc.chats?.[b.chat]}, ${b.title}. ${b.text}`, "");
+    if (b.type === "card") out.push(`${b.chat === undefined ? name(b.who!) : doc.chats?.[b.chat]}, ${b.title}. ${plain(b.text)}`, "");
   }
   return `${out.join("\n").replace(/\n{3,}/g, "\n\n").trim()}\n\n${footer}`;
 }

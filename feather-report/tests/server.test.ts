@@ -250,7 +250,7 @@ describe("every report by every writer", () => {
       await writeReport(id);
       const { view } = await viewReport(id, owner);
       expect(view, about).toMatchObject({ status: "done", writer, about: about ?? null, chatIds: about === "across" ? [chatId, second] : [chatId] });
-      expect(JSON.stringify(view.doc)).toContain("he bought flour");
+      expect(JSON.stringify(view.doc)).toContain("out buying flour");
       expect(view.doc!.blocks.at(-1)!.type).toBe("verdict");
       expect(Boolean(view.asked)).toBe(Boolean(about));
     }

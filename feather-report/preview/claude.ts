@@ -1,7 +1,7 @@
 /** The part of the page's own `window.claude` that the preview uses. It asks Claude on the account of whoever is looking. */
 export interface Sample {
   (
-    input: string,
+    input: string | { role: "user" | "assistant"; content: string }[],
     options?: { onText?: (soFar: { text: string }) => void; signal?: AbortSignal; modelTier?: "default" | "complex"; cache?: false },
   ): Promise<{ text: string; truncated: boolean }>;
   json(input: string, options?: { signal?: AbortSignal; cache?: false }): Promise<unknown>;
@@ -43,6 +43,31 @@ export async function inTurn<T>(ask: () => Promise<T>): Promise<T> {
     if (next) next();
     else free++;
   }
+}
+
+const GO_ON =
+  "That was cut off before the end, so the paragraph it stopped in has been taken out. Write the rest of the report from exactly there, beginning with that paragraph. Repeat nothing that is above, and don't mention that this happened.";
+
+/** Has a report written to the end. One that is cut off goes on where it stopped. Null when it never gets there. */
+export async function inFull(claude: Sample, prompt: string, signal: AbortSignal, onText: (soFar: string) => void): Promise<string | null> {
+  let text = "";
+  for (let tries = 0; tries < 4; tries++) {
+    const before = text;
+    const input = before
+      ? [{ role: "user" as const, content: prompt }, { role: "assistant" as const, content: before.trimEnd() }, { role: "user" as const, content: GO_ON }]
+      : prompt;
+    const more = await inTurn(() => claude(input, { modelTier: "complex", cache: false, signal, onText: (soFar) => onText(before + soFar.text) })).catch((e: unknown) => {
+      if (before && (e as { code?: string } | null)?.code === "prompt_too_large") return null;
+      throw e;
+    });
+    if (!more) return null;
+    text = before + more.text;
+    if (!more.truncated) return text;
+    const end = text.lastIndexOf("\n\n");
+    if (end <= before.length) return null;
+    text = `${text.slice(0, end)}\n\n`;
+  }
+  return null;
 }
 
 let closed = false;

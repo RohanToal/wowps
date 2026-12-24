@@ -1076,9 +1076,9 @@ fieldset {
 
 .peek {
   position: relative;
-  max-height: 860px;
+  max-height: 1300px;
   overflow: hidden;
-  mask: linear-gradient(#000 82%, #0000);
+  mask: linear-gradient(#000 86%, #0000);
 }
 
 @media (min-width: 920px) {

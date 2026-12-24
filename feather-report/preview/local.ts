@@ -12,7 +12,7 @@ import { WRITERS } from "../src/engine/writers";
 import { muttersFor, openQuestions, pastOf, PROBLEMS, readOrder, requestFrom, summaryOf, withMore, type Earlier, type PlacedOrder } from "../src/orders";
 import { Problem, type ChatDetail, type ChatSummary, type Features, type Mutter, type ReportStatus, type ReportView } from "../src/shared";
 import type { Backend } from "../src/ui/backend";
-import { findClaude, inTurn, isClosed, roomIn, type Sample } from "./claude";
+import { findClaude, inFull, inTurn, isClosed, roomIn, type Sample } from "./claude";
 import { openShelf } from "./shelf";
 
 /** The whole app without a server. Chats and reports stay in this browser, and Claude is asked through the page. */
@@ -23,7 +23,7 @@ export const LOCAL: Omit<Features, "ai"> = {
   keepHoursUnused: 48,
   local: true,
   // The page may send 256 KiB at a time, and an everyday message takes about 53 bytes.
-  long: { from: 4500, part: 4500 },
+  long: { from: 4000, part: 4500 },
 };
 
 const SAVE_EVERY = 1200;
@@ -368,15 +368,17 @@ async function compose(
 
   const asText = ({ system, user }: Prompt) => `${system}\n\n${user}`;
   const room = await roomIn(claude);
+  // The rest is kept free for the report itself. If it's cut off, what there is of it is sent along to be finished.
+  const desk = Math.floor(room * 0.91);
   const { prompt, read } = await readAll(
     material,
     request,
     past,
     {
       size: bytesIn,
-      whole: room,
+      whole: desk,
       part: room,
-      desk: room,
+      desk,
       word: 6.5,
       atOnce: 2,
       read: async (part) => {
@@ -401,11 +403,10 @@ async function compose(
     void save({ doc: assemble(latest, material, false) });
   }, SAVE_EVERY);
   try {
-    const onText = (soFar: { text: string }) => {
-      latest = soFar.text;
-    };
-    const { text, truncated } = await inTurn(() => claude(asText(prompt), { modelTier: "complex", cache: false, signal, onText }));
-    if (truncated) throw cutOff();
+    const text = await inFull(claude, asText(prompt), signal, (soFar) => {
+      latest = soFar;
+    });
+    if (text === null) throw cutOff();
     const doc = assemble(text, material);
     if (doc.blocks.length < 3) throw cutOff();
     doc.title ||= material.chat.title;

@@ -33,9 +33,9 @@ at about 25 tokens a message:
 
 | Messages in the chat | One report, about |
 | --- | --- |
-| 1,000 | $0.25 |
-| 5,000 | $0.70 |
-| 20,000 | $2.20 |
+| 1,000 | $0.30 |
+| 5,000 | $0.75 |
+| 20,000 | $2.25 |
 | 40,000 | $6 |
 
 Those are estimates and nobody has measured them yet. Chats of more than about 20,000 messages are read in parts, and
@@ -63,8 +63,10 @@ up (`fallbacks` in `src/server/claude.ts`).
    and marks what's worth quoting. The report is then written from all the notes, the marked passages and the latest messages.
    Notes are saved after each part, so a report that was interrupted doesn't start over. If Claude declines to read a part, the
    others are still read, and the report says which messages are missing from it.
-5. The writer quotes by number. The app looks each number up and shows the real message, so a quote can't be made up. Charts come
-   from the app's own counts in the same way.
+5. The writer looks for one idea that explains most of the chat and shows it at several moments far apart. A first report has about
+   700 words for a short chat and up to 2,600 for a long one.
+6. The writer quotes by number. The app looks each number up and shows the real message, or the piece of it that the writer picked,
+   so a quote can't be made up. Charts come from the app's own counts in the same way.
 
 Someone who answers that they don't feel safe with the other person gets a plainer report with no jokes, and a link to
 helplines.
@@ -127,6 +129,7 @@ It shares the screens, questions and instructions in `src/`, and only `preview/`
 | Follow-ups: add, remove or reword one, or change its questions | `src/engine/followups.ts` |
 | The writers and how they sound | `src/engine/writers.ts` |
 | What Claude is told | `src/engine/prompts.ts` |
+| How long reports are | `LENGTHS` in `src/engine/followups.ts` |
 | The birds | `src/ui/Bird.tsx` and `src/engine/birds.ts` |
 | Colours and type | the top of `src/ui/app.css` |
 | Which exports can be read | `src/engine/parse/` |

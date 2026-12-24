@@ -77,7 +77,7 @@ const LONGEST_MARK = 12;
 
 /** The passages somebody marked in their notes. Anything that isn't in the part they read is a slip, and is left out. */
 export function marksIn({ text, from, to }: Notes): Span[] {
-  const found = [...(text ?? "").matchAll(/\[\[\s*#?(\d+)\s*(?:[-–—]\s*#?(\d+)\s*)?(?:\|[^\]]*)?\]\]/g)];
+  const found = [...(text ?? "").matchAll(/\[\[\s*#?(\d+)\s*(?:[-–—]\s*#?(\d+)\s*)?(?:["“|][^\]]*)?\]\]/g)];
   return found.flatMap(([, a, b = a]): Span[] => {
     const start = Number(a) - 1;
     const end = Math.min(Number(b), start + LONGEST_MARK, to);

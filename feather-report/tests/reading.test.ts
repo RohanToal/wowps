@@ -208,10 +208,11 @@ describe("reading everything", () => {
 describe("passages marked in notes", () => {
   const notes = (text: string): Notes => ({ from: 100, to: 200, key: "", text });
   it("are read in any of the ways people write them", () => {
-    expect(marksIn(notes("[[101-104 | a]] and [[ #150 – #152 | b ]]\n[[160]]\n[[199-240 | runs over]]"))).toEqual([
+    expect(marksIn(notes("[[101-104 | a]] and [[ #150 – #152 | b ]]\n[[160]]\n[[170 “their words” | c]]\n[[199-240 | runs over]]"))).toEqual([
       [100, 104],
       [149, 152],
       [159, 160],
+      [169, 170],
       [198, 200],
     ]);
   });

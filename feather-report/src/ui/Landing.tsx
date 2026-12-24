@@ -144,7 +144,7 @@ export function Landing({ features, excerpt }: { features: Features; excerpt: Ex
         </div>
         <div className="peek">
           <Letter
-            doc={{ ...excerpt.doc, blocks: excerpt.doc.blocks.slice(0, 7) }}
+            doc={{ ...excerpt.doc, blocks: excerpt.doc.blocks.slice(1, 6) }}
             writer="frank"
             date={excerpt.date}
             byline={`Frank, on ${excerpt.messages} made-up messages between ${listNames(excerpt.people)}`}

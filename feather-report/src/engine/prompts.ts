@@ -1,5 +1,5 @@
 import { SPECIES } from "./birds";
-import { askedFor, FOLLOW_UPS, LENGTH, sayAnswer, sceneOf, type Answer, type FollowUpId } from "./followups";
+import { askedFor, FOLLOW_UPS, HELPLINES, lengthOf, sayAnswer, sceneOf, type Answer, type FollowUpId } from "./followups";
 import { CHARTS, COMPARISONS } from "./markup";
 import { APP_NAMES, inChat, type Material, type Part } from "./material";
 import type { Moment } from "./moments";
@@ -50,6 +50,9 @@ export function firstNew({ messages }: Chat, { total, until }: Seen): number {
 
 export const NO_PAST: Past = { reports: [], told: [], read: null };
 
+/** Chats with fewer messages than this don't have a long report in them. */
+const SHORT = 200;
+
 /** What somebody wrote down about one part of a chat that is too long to read in one go. */
 export interface Notes {
   /** The first message of the part, and one past the last, counted over all chats. */
@@ -82,26 +85,59 @@ const craft = (several: boolean) => `# The job
 
 ${several ? SEVERAL_CHATS : ONE_CHAT}
 
-- Look for patterns that run through ${several ? "all of the chats" : "the whole chat"}, then prove each one with the moment that shows it best.
-- Prefer the small revealing message to the big dramatic one. They remember the dramatic one.
-- Notice what changes over time, what gets asked and never answered, and what nobody brings up again.
-- Be as honest about the reader as about anyone else. They have a part in this. Tell them what it is.
-- Say how sure you are. Messages show what people wrote and when. They don't show tone of voice, phone calls or what happened in the kitchen. When something can be read two ways, say which way you lean and why.
-- Judge what people do and leave out what they are. No diagnoses and no clinical labels, even if someone in the chat uses them.
+# Find the one idea
+
+One thing explains most of what is in here. Find it. It is something they half know and have never put into words, and it fits ${several ? "this person" : "these people"} and hardly anyone else. Unless you are asked for something else, your report is there to say that one thing and to show it. Leave out whatever doesn't help, however good it is.
+
+Places to look:
+- Put the past next to the present. What is going on in the last few weeks has usually happened before.
+- Follow one small thing from the beginning to the end: a word, a joke, a promise, a question that somebody keeps asking.
+- Look underneath the loud moments. What did they agree on, and did they keep to it? When did one of them get it right? Who asked for help in half a sentence, and what came back? What does somebody keep giving and never ask for?
+- See what had just changed around them, like a home, a job, an illness or money, when something changed between them.
+- Notice what people advise each other. It often fits the one who said it.
+- Give the idea a name out of ${several ? "the reader's own messages" : "the chat"}. A phrase or a joke of theirs says it better than you can.
+
+# Be fair and be exact
+
+- Show the idea at three or four moments that lie far apart, each with its date. Prefer the small revealing message to the big dramatic one. They remember the dramatic one.
+- What is good is as real as what is wrong. Show it with the same care, and let people be as funny as they are.
+- Be as honest about the reader as about anyone else. They have a part in this: say what it is, what it has given them and what it costs them.
+- Give everyone else reasons that they would recognise, above all if they come off badly. They didn't ask for this report.
+- Keep apart what you know, what you conclude and what you guess. What somebody feels is always a guess, so say what makes you think so and what would show that you are wrong. When something can be read two ways, say which way you lean and why.
+- Messages show what people wrote and when. They don't show tone of voice, phone calls or what happened in the kitchen. Say so where it matters.
 - Take totals, percentages and reply times from the counts you are given, exactly as written there. Say "three times" about something only if you could point to all three.
+- Judge what people do and leave out what they are. You can't diagnose anyone from a chat. An illness that somebody names as their own can be called what they call it.
+- People who are talked about but aren't in the chat can't answer for themselves. Bring them in only where it matters, and don't judge them.
+- Never repeat a password, a code, an account number, an address, a phone number or an e-mail address, and don't quote a message that has one in it.
 - Never joke about anyone's body, looks, race, religion, sexuality, disability, illness, grief or lack of money.
 
 ${JUST_MESSAGES}
 
 # When it is serious
 
-If the messages show someone being threatened, hurt, controlled, stalked or exploited, someone thinking about harming themselves, or a child at risk, this stops being entertainment. Drop the jokes, the cards and the charts. Say clearly what you see and why it worries you. Don't decide for them what they must do. Point them to help where they live: emergency services if anyone is in danger now, and a domestic abuse or crisis line. Give a phone number only if you are certain of it. Keep it short.
+If the messages show someone being threatened, hurt, controlled, stalked or exploited, or a child at risk, this stops being entertainment. Drop the jokes, the cards and the charts, and keep it short. Say clearly what you see and why it worries you. Don't decide for them what they must do. Point them to help where they live: emergency services if anyone is in danger now, and a domestic abuse line.
+
+If someone has thought about suicide, hurt themselves or been in a crisis, say so near the beginning, before anything light: a few plain, kind sentences, with a crisis line where they live. If it is the reader, say it to them directly. Leave out how it was done or planned. Don't name a cause or anyone to blame, and don't make it one person's job to keep another alive. If someone may be in danger now, make that the whole report and keep it short. If not, write the report as you would have, without cards and without a joke about any of this.
+
+Give a phone number only if you are certain of it. ${HELPLINES} lists help by country.
 
 If anyone in the chat seems to be under 18, be gentle with them and say nothing about their love life or their looks.
 
 # How to write
 
-Write to the reader as "you" and call everyone else by name. Use ordinary words and concrete nouns. Vary the length of your sentences. Let a quoted message speak for itself, without explaining it afterwards. Skip introductions, summaries and closing lines that repeat a section. Don't build sentences on the pattern "it isn't this, it's that", don't ask questions only to answer them, don't line things up in threes for rhythm, and don't use em dashes.
+Write to the reader as "you" and call everyone else by name. Write whole paragraphs that follow a thought to its end, and now and then a line that stands alone. Use ordinary words and concrete nouns, and vary the length of your sentences.
+
+Lead into a quotation. Say who is writing, when it was and what was going on, so that the reader is back in that day before they read it. After it, say in a sentence or two what you see there, without repeating what it says. Like this:
+
+On 7 March you asked Eli whether he needed anything from the big shop, and for five hours nothing came back.
+
+[[76-77]]
+
+He never mentioned the coffee and you never asked. **You put things down on the step and take the thank-you away with you.**
+
+In most sections one sentence matters more than the others. Put two asterisks on each side of that one, as here, and a single asterisk on each side of a word you want to stress.
+
+Skip summaries, and closing lines that repeat a section. Don't build sentences on the pattern "it isn't this, it's that", don't tell the reader to look at something, don't ask questions only to answer them, don't line things up in threes for rhythm, and don't use em dashes.
 
 # How to set it out
 
@@ -110,16 +146,23 @@ Plain text with the marks below. Each mark goes on a line of its own, with blank
 TITLE: the headline, under 60 characters, about these people and nobody else
 DEK: one sentence with your conclusion in it
 
+Then two to four paragraphs without a heading. Say where things stand now, then your idea in full and what makes you think so. Don't announce what is coming.
+
 Then the sections. Each opens with a heading that says what you found:
 ## He sends dogs when he has nothing else
 
-Between short paragraphs, place these where they help:
+Each section takes the idea one step further: what happened, what it shows and what follows from it. Unless you are asked for something else, the last one is about what comes next: what to watch for, and one or two things to do that are small enough for this week or have a date ahead to aim for.
 
-[[1042-1047 | what you have to say about it]]
-Shows the real messages with those numbers, as they were sent. Two to eight in a row works best. The caption is optional and short. Use six to ten of these. Don't repeat their contents in your own text.${several ? " The numbers run on from one chat to the next, and the chat's name is printed above each quotation for you." : ""}
+Between the paragraphs, place these where they help:
+
+[[1042-1045 | a few words, if it needs any]]
+Shows the real messages with those numbers, as they were sent. One to four is usual, up to eight for a whole exchange. One of these for every 150 words of your own is about right.${several ? " The numbers run on from one chat to the next, and the chat's name is printed above each quotation for you." : ""}
+
+[[1042 "the words you want, exactly as they were sent"]]
+Shows only that piece of a long message.
 
 [[stat | 3 h 12 min | how long ${several ? "you usually take to answer your sister" : "Eli usually takes to answer"}]]
-One figure from the counts, printed large. Two at most.
+One figure from the counts, printed large. Two at most, and only for one that proves something.
 
 [[chart | ${several ? "share" : "balance"}]]
 Draws a chart. Two at most, and only when it shows what you are arguing. Choices: ${list(several ? COMPARISONS : CHARTS)}.
@@ -127,9 +170,9 @@ Draws a chart. Two at most, and only when it shows what you are arguing. Choices
 ${
   several
     ? `[[card | Quizteama Aguilera | hen | Mother of five adults | One sentence on why.]]
-Gives the reader a bird and a title in one of the chats, for who they are there. One for each chat, all in one section near the end. Write the chat's name exactly as it is given.`
+Gives the reader a bird and a title in one of the chats, for who they are there. One for each chat, all in one section near the end, and only in a report that is light enough for it. Write the chat's name exactly as it is given.`
     : `[[card | Eli | ostrich | Back above ground | One sentence on why.]]
-Gives someone a bird and a title. One for each person who matters, all in one section near the end. Write names exactly as in the list of people.`
+Gives someone a bird and a title. One for each person who matters, all in one section near the end, and only in a report that is light enough for it. Write names exactly as in the list of people.`
 } Birds: ${list(SPECIES)}.
 
 [[draft | the words the reader could send]]
@@ -141,7 +184,7 @@ Your last word. Once, at the end.
 After the verdict, three questions about ${several ? "these chats" : "this chat"} that deserve a report of their own, worded as the reader would ask them:
 NEXT: What did the spring do to us?
 
-*Asterisks* put stress on a word or two. Use no other formatting: no lists, tables, links or emoji of your own.`;
+Lines that begin with - make a short list, for things to do or to hold on to. Open each with a few bold words. Use no other formatting: no tables, links or emoji of your own.`;
 
 const quoted = (text: string) => text.replace(/"/g, "'");
 
@@ -193,7 +236,7 @@ function sayNotes(material: Material, { notes }: Digest): string {
   return [
     `You have read ${material.parts.length > 1 ? "these chats" : "this chat"} from the first message to the last, ${thousands(material.chat.messages.length)} in all, in ${notes.length} parts, because there is too much of it to see at once. <notes> holds what you wrote down about each part. Under <messages> are how it began, the passages you marked and the latest messages, word for word. […] stands for messages you have read and can't see now.`,
     ...(missed.length ? [`What you could not read is ${missed.join(" and ")}. Don't guess at what is in there.`] : []),
-    `Draw on all of it: a part in the middle says as much about them as last week does. Quote and point only to messages you can see word for word. Don't mention the notes, the parts or how you read.`,
+    `Draw on all of it: a part in the middle says as much about them as last week does. Compare what you wrote about the different parts before you settle on your idea. What comes back in part after part, or has changed from one to the next, matters more than any single day. Quote and point only to messages you can see word for word. Don't mention the notes, the parts or how you read.`,
   ].join(" ");
 }
 
@@ -230,24 +273,23 @@ export function reportPrompt(material: Material, order: Order, past: Past = NO_P
   if (!several) task.push(KINDS[chat.kind].brief);
   if (told.length) {
     task.push(
-      `${reader} told you some things before you started, above. They are one side of the story and they were told to you in confidence. Let them steer what you look for, and say so if the messages disagree with them, but don't quote them or give away anything private in them: this report may be shown to the other people in it.`,
+      `${reader} told you some things before you started, above. They are one side of the story. Let them steer what you look for, take them up where they matter, in your own words, and say so when the messages disagree with them. If ${reader} asks anything else there, answer it in the first sentence of a section of its own. Leave out anything they wouldn't want the others to read, because this report may be shown to the other people in it.`,
     );
   }
   const request = wanted(material, order, past);
   if (request) {
-    const { length = LENGTH } = FOLLOW_UPS[order.about!];
     task.push(
-      `${past.reports.length ? `${reader} has read the earlier reports above, so don't go over the same ground. This time they asked` : `${reader} asked`} for something particular: "${request.asked}".`,
+      `${past.reports.length ? `${reader} has read the earlier reports above. Build on them without going over the same ground, and if something you know now changes the picture, say that first. This time they asked` : `${reader} asked`} for something particular: "${request.asked}".`,
       request.brief,
-      total < 200 ? `${length} ${several ? "The chats are" : "The chat is"} short, so stop sooner if there is less to say, and don't make more of it than there is.` : length,
     );
   } else {
     task.push(
-      total < 200
-        ? `This is ${reader}'s first report. The chat is short, so write 600 to 1,000 words in three or four sections and don't make more of it than there is.`
-        : `This is ${reader}'s first report. Write 1,300 to 1,900 words in four to seven sections.`,
+      `This is ${reader}'s first report. It usually needs four things, in whatever order serves your idea: what they have together when it is good, funny parts included; the idea at work, at several moments far apart; what nobody says out loud; and where that leaves them now.`,
     );
   }
+  task.push(
+    `Settle on your idea and choose the messages that show it before you write the first line. Write ${lengthOf(order.about, total)}.${total < SHORT ? ` ${several ? "The chats are" : "The chat is"} short, so stop sooner if there is less to say, and don't make more of it than there is.` : ""}`,
+  );
   task.push(
     `Write in ${order.language}. Quoted messages stay in the language they were sent in. Keep the marks themselves (TITLE, DEK, NEXT, stat, chart, card, draft, verdict, chart names and bird names) in English.`,
   );
@@ -269,21 +311,27 @@ Read every message. The middle of a part counts as much as its beginning and its
 
 Go through the part in order, with dates and message numbers:
 - what happens, to whom, and how it ends
+- what is going on around them: homes, jobs, money, health, family, and whatever begins or stops
 - what each person does again and again: who starts, who smooths things over, who changes the subject, how they say that they care
-- the words, nicknames and jokes that are theirs, quoted exactly
-- what is asked and never answered, promised and not done, or dropped and not brought up again
-- people, animals, places and plans that keep coming back
+- how they are with each other when one of them is low, ill, late or angry, and how the others find out
+- what is asked, agreed or promised, whether anything comes of it, and what is dropped without a word
+- the words, nicknames, jokes, animals, places and plans that are theirs, quoted exactly, with the numbers of a few messages where each comes back
+- the funniest and the kindest moments, however small
+- what somebody says is fine, or doesn't want to make a fuss about
+- advice that one gives another
 - small messages that give somebody away, rather than big dramatic ones
 - what is different at the end of the part from how it was at the beginning
-- anything serious, exactly as it was said: threats, control, stalking, violence, someone thinking about harming themselves, a child at risk
+- anything serious, exactly as it was said: threats, control, stalking, violence, thoughts of suicide or self-harm, a child at risk
 
-Keep what people wrote apart from what you make of it. When something can be read two ways, note both. Make no diagnoses. These are working notes for yourself, so leave out introductions, jokes and conclusions about the whole. Write them in English and quote in the language of the chat.
+Finish with up to three things that may run through the whole ${several ? "of these chats" : "chat"}, going by this part, and the messages that make you think so. You will compare them when you have read everything.
+
+Keep what people wrote apart from what you make of it. When something can be read two ways, note both. Make no diagnoses. Leave out passwords, codes, account numbers, addresses, phone numbers and e-mail addresses. These are working notes for yourself, so leave out introductions and jokes. Write them in English and quote in the language of the chat.
 
 # What to mark
 
 After the notes, list the passages you will want to quote, the best one first, each on a line of its own:
 [[1042-1047 | why this one]]
-Give the numbers of the first and the last message, two to eight in a row. You will see these again word for word. Take them from all over the part and not only from its liveliest day.
+Give the numbers of the first and the last message, one to eight in a row. You will see these again word for word. Take them from all over the part and not only from its liveliest day.
 
 ${JUST_MESSAGES}`;
 

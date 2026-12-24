@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asText, assemble, curly } from "@/engine/markup";
+import { asText, assemble, curly, pieceOf, STRESSED } from "@/engine/markup";
 import { gather } from "@/engine/material";
 import { addMore, buildChat, likelySame, listPeople, mergePeople, splitPerson } from "@/engine/people";
 import { transcript } from "@/engine/transcript";
@@ -203,7 +203,7 @@ DEK: Two people, one kettle.
 ## You ask, Eli arrives
 
 He is *not* late.
-He is always late.
+**He is always late.** You have never *once* been early.
 
 [[1-2 | the morning in question]]
 [[2, 9999 | half of this exists]]
@@ -216,6 +216,9 @@ He is always late.
 [[card | Eli | duck | Mr Later | It all runs off him.]]
 [[card | Bob | duck | Nobody | Not in the chat.]]
 [[card | Nora | dragon | Someone | Not a bird.]]
+- **Buy one.** This week.
+- **Then buy another.**
+
 [[draft | I'm "up" already | come down?]]
 [[verdict | Buy a second kettle.]]
 
@@ -235,6 +238,7 @@ NEXT: Who does the washing up?
       "stat",
       "chart",
       "card",
+      "list",
       "draft",
       "verdict",
     ]);
@@ -253,12 +257,38 @@ NEXT: Who does the washing up?
       const partial = assemble(raw.slice(0, i), source, false);
       const shown = [partial.title, partial.dek, ...partial.blocks.map((b) => ("text" in b ? b.text : ""))];
       expect(shown.join("\n")).not.toMatch(/\[|\]|#|NEXT|TITLE|DEK/);
+      // Stars turn into bold and italics, so none of them may be left once the pairs are gone.
+      for (const text of shown) expect(text.replace(STRESSED, "")).not.toContain("*");
     }
+  });
+  it("shows only the piece of a message that was picked out", () => {
+    const long = chatOf([
+      ["2026-01-05T09:00", 0, "I'm not cross.\nI used to ask you everything... now I don't. It’s a shame"],
+      ["2026-01-05T09:10", 1, "ok | fine"],
+    ]);
+    const said = (mark: string) =>
+      assemble(`TITLE: x\n\n${mark}`, gather([long])).blocks.flatMap((b) => (b.type === "exhibit" ? [...b.messages.map((m) => m.text), b.caption] : []));
+    expect(said(`[[1 "I used to ask you everything" | once]]`)).toEqual(["…I used to ask you everything... …", "once"]);
+    // Whichever quotes, capitals and spaces the writer uses. Line breaks reach them as slashes.
+    expect(said(`[[#1 “i’m not cross. / I used to  ask you everything”]]`)).toEqual(["I'm not cross.\nI used to ask you everything... …", ""]);
+    // Dots for what is skipped, and a full stop that isn't there.
+    expect(said(`[[1 "I'm not cross … It's a shame."]]`)).toEqual(["I'm not cross. … It’s a shame", ""]);
+    expect(said(`[[1 "I" | not the one in "everything"]]`)).toEqual(["I…", "not the one in “everything”"]);
+    expect(said(`[[2 "ok"]]`)).toEqual(["ok…", ""]);
+    // Words that nobody sent are never shown, and neither is a piece of several messages.
+    expect(said(`[[1 "I hate you"]]`)).toEqual([long.messages[0].text, ""]);
+    expect(said(`[[1-2 "ok"]]`)).toEqual([long.messages[0].text, "ok | fine", ""]);
+    expect(said(`[[7 "ok"]]`)).toEqual([]);
+  });
+  it("finds the piece in a language without spaces", () => {
+    expect(pieceOf("今日は何を食べようかな", "何を食べ")).toBe("…何を食べ…");
+    expect(pieceOf("오늘 저녁에 뭐 먹을까", "뭐 먹을까")).toBe("…뭐 먹을까");
   });
   it("copies out as plain text", () => {
     const text = asText(doc, "Written by Frank");
     expect(text).toContain("YOU ASK, ELI ARRIVES");
     expect(text).toContain("  Nora: morning");
+    expect(text).toContain("• Buy one.");
     expect(text).not.toContain("*");
   });
 });

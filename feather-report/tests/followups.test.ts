@@ -8,6 +8,7 @@ import {
   CASES,
   FOLLOW_UP_IDS,
   FOLLOW_UPS,
+  lengthOf,
   optionsFor,
   readAnswers,
   SAFE_NOTE,
@@ -238,6 +239,25 @@ describe.each(Object.entries(chats))("every report about a chat between %s", (_,
       for (const a of answers) for (const part of [...a.picks, a.words]) expect(notes.user).toContain(part);
       expect(notes.user.includes("Eli is my cousin")).toBe(p === past);
     }
+  });
+});
+
+describe("how long a report is", () => {
+  const most = (about: FollowUpId | undefined, messages: number) => {
+    const found = /^(\d[\d,]*) to (\d[\d,]*) words in \w+ (?:to|or) \w+ sections$/.exec(lengthOf(about, messages))!;
+    const [least, last] = [found[1], found[2]].map((n) => Number(n.replace(",", "")));
+    expect(least).toBeLessThan(last);
+    return last;
+  };
+  it("grows with the chat, and never the other way", () => {
+    for (const about of [undefined, ...FOLLOW_UP_IDS]) {
+      const sizes = [20, 199, 200, 999, 1000, 30_000].map((n) => most(about, n));
+      expect(sizes, about).toEqual([...sizes].sort((a, b) => a - b));
+      // Nothing is longer than a first report.
+      for (const n of [100, 500, 5000]) expect(most(about, n)).toBeLessThanOrEqual(most(undefined, n));
+    }
+    expect(most("say", 30_000)).toBeLessThan(most("love", 30_000));
+    expect(most("second", 30_000)).toBe(most(undefined, 30_000));
   });
 });
 

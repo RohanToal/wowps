@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { countedReport } from "@/engine/count";
-import { assemble } from "@/engine/markup";
+import { assemble, pieceOf } from "@/engine/markup";
 import { gather } from "@/engine/material";
 import { momentsIn } from "@/engine/moments";
 import { mutterPrompt, NO_PAST, reportPrompt } from "@/engine/prompts";
@@ -42,6 +42,11 @@ describe.each(SAMPLES.map((s) => [s.slug, s] as const))("%s", (_, sample) => {
     }
   });
 
+  it("quotes only words that are in the message it takes them from", () => {
+    const picked = [sample.report, ...sample.more.map((m) => m.report)].flatMap((raw) => [...raw.matchAll(/^\[\[(\d+) "(.+)"[^"]*\]\]$/gm)]);
+    for (const [, number, words] of picked) expect(pieceOf(chat.messages[Number(number) - 1].text, words), words).toBeTruthy();
+  });
+
   it("gets a numbers-only report that holds up too", () => {
     const raw = countedReport(source, order);
     expect(raw).not.toMatch(/undefined|NaN|null/);
@@ -54,6 +59,7 @@ describe.each(SAMPLES.map((s) => [s.slug, s] as const))("%s", (_, sample) => {
     expect(prompt.user).toContain(`#${chat.messages.length} `);
     expect(prompt.user).toContain(source.facts[0]);
     expect(prompt.user).toContain(`You have the whole chat, ${chat.messages.length} messages.`);
+    expect(prompt.user).toContain("Write 700 to 1,100 words");
     expect(tokensIn(prompt.system)).toBeLessThan(4000);
   });
 

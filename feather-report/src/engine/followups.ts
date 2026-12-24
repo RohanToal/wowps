@@ -85,7 +85,8 @@ export interface FollowUp {
   /** The question that takes an idea from somewhere else, like the ones a report ends with. */
   takes?: string;
   brief: (b: Briefing) => string;
-  length?: string;
+  /** How much there is to say, if that's more or less than usual. */
+  size?: "full" | "brief";
 }
 
 const some = (...asks: (Ask | false)[]): Ask[] => asks.filter((a) => a !== false);
@@ -135,7 +136,7 @@ export const FOLLOW_UPS: Record<FollowUpId, FollowUp> = {
       { id: "guess", question: "What do you think the answer is?", words: "Your guess, so the report can disagree with it" },
     ],
     brief: ({ reader }) =>
-      `Answer that question plainly in the first section, then show how you got there. If the messages can't answer it, say that and answer the nearest question they can. If ${reader} made a guess, say how close it is.`,
+      `Answer that question plainly before the first heading, then show how you got there. If the messages can't answer it, say that and answer the nearest question they can. If ${reader} made a guess, say how close it is.`,
   },
 
   second: {
@@ -159,7 +160,7 @@ export const FOLLOW_UPS: Record<FollowUpId, FollowUp> = {
       reported
         ? `${reader} wants a second opinion: a full report on this chat, from you, as if you had it to yourself. Read it fresh and make up your own mind. Where you agree with an earlier report, say so in a line and move on. Where you don't, say what it missed or misread and show the messages. Use messages it didn't quote.`
         : `${reader} wants the full report: everyone in this chat, and what is going on between them.`,
-    length: "Write 1,200 to 1,700 words in four to six sections.",
+    size: "full",
   },
 
   change: {
@@ -173,7 +174,7 @@ export const FOLLOW_UPS: Record<FollowUpId, FollowUp> = {
       { id: "miss", question: "What do you miss?", words: "Something one of you used to say or do" },
     ],
     brief: () =>
-      `Compare how they were at the beginning, in the middle and lately. Put an early message next to a late one about the same kind of thing, so the difference shows without being explained: how they say hello, how they make plans, how they make up. Find the week it turned, if there is one, and say what was going on around it. Say what got better as well as what got lost. If it changed slowly, say that instead of inventing a turning point.`,
+      `Compare how they were at the beginning, in the middle and lately. Put an early message next to a late one about the same kind of thing, so that the difference can be seen: how they say hello, how they make plans, how they make up. Find the week it turned, if there is one, and say what was going on around it. Say what got better as well as what got lost. If it changed slowly, say that instead of inventing a turning point.`,
   },
 
   even: {
@@ -424,7 +425,7 @@ export const FOLLOW_UPS: Record<FollowUpId, FollowUp> = {
       const to = other ?? picked("to").find((p) => p !== "Everyone");
       return `${reader} wants to know what to say${to ? ` to ${to}` : ""}. Give them the words. Say in a few lines what the last messages left hanging. Then write the message with the draft mark, the way ${reader} really writes in this chat: their length, their punctuation, their language. Say why it should work with ${to ?? "these people"}, and point at moments where something like it did or didn't. Offer one other version, shorter or braver. Then say what to leave out, with an example from the chat of how that went before. End with what to do if nothing comes back. Nothing underhand: no tests, no guilt, no games with waiting. Use no cards.`;
     },
-    length: "Write 600 to 1,000 words in three or four sections.",
+    size: "brief",
   },
 
   case: {
@@ -517,13 +518,23 @@ export const FOLLOW_UPS: Record<FollowUpId, FollowUp> = {
     ],
     brief: ({ reader }) =>
       `This report is about ${reader}, who is the only person in all of these chats. Compare how they write in each: who they are funny with, where they ask for help, where they say sorry, who gets a quick answer and who waits. Look for the thing they do in every chat without noticing, and the thing they do in only one. Quote from every chat. Say what each one gets from ${reader} that the others don't, and what they might take from one into another. Judge ${reader} and nobody else: the other people are only there to show who ${reader} is with them.`,
-    length: "Write 1,300 to 1,900 words in four to seven sections.",
+    size: "full",
   },
 };
 
 export const FOLLOW_UP_IDS = Object.keys(FOLLOW_UPS) as FollowUpId[];
 export const isFollowUp = (id: unknown): id is FollowUpId => typeof id === "string" && Object.hasOwn(FOLLOW_UPS, id);
-export const LENGTH = "Write 800 to 1,300 words in three to five sections.";
+
+/** How long reports are, for chats with fewer than so many messages. The more there is to read, the more there is to say. */
+const LENGTHS: { under: number; full: string; usual: string; brief: string }[] = [
+  { under: 200, full: "700 to 1,100 words in three or four sections", usual: "700 to 1,100 words in three or four sections", brief: "600 to 900 words in three or four sections" },
+  { under: 1000, full: "1,300 to 1,900 words in four or five sections", usual: "1,000 to 1,500 words in three to five sections", brief: "600 to 1,000 words in three or four sections" },
+  { under: Infinity, full: "2,000 to 2,600 words in four to six sections", usual: "1,500 to 2,200 words in four or five sections", brief: "700 to 1,100 words in three or four sections" },
+];
+
+/** How long a report about so many messages should be. Without a name it's a first report. */
+export const lengthOf = (about: FollowUpId | undefined, messages: number): string =>
+  LENGTHS.find(({ under }) => messages < under)![about ? (FOLLOW_UPS[about].size ?? "usual") : "full"];
 
 /** How many chats can be read together. */
 export const FEWEST_CHATS = 2;

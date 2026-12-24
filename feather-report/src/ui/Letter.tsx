@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { BRAND } from "../brand";
-import type { Block, QuotedMessage, ReportDoc } from "../engine/markup";
+import { STRESSED, type Block, type QuotedMessage, type ReportDoc } from "../engine/markup";
 import { clock, dayOf, longDate, shortDate } from "../engine/stats";
 import { WRITERS, type WriterId } from "../engine/writers";
 import { Bird } from "./Bird";
@@ -28,7 +28,7 @@ function group(blocks: Block[]): Run[] {
 
 /** *emphasis* and **more of it**. */
 function inline(text: string): ReactNode {
-  return text.split(/(\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/g).map((s, i) => {
+  return text.split(STRESSED).map((s, i) => {
     if (i % 2 === 0) return <WithHelpline key={i}>{s}</WithHelpline>;
     return s.startsWith("**") ? <strong key={i}>{s.slice(2, -2)}</strong> : <em key={i}>{s.slice(1, -1)}</em>;
   });

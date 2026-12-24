@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { allAsks, FOLLOW_UP_IDS, sceneOf } from "@/engine/followups";
-import { sampleChat, sampleFollowUps, SAMPLES } from "@/engine/samples";
+import { sampleChat, sampleDoc, sampleFollowUps, SAMPLES } from "@/engine/samples";
 import type { NewOrder } from "@/shared";
 import type { Backend } from "@/ui/backend";
 import type { Sample } from "../preview/claude";
@@ -13,19 +13,21 @@ const chat = sampleChat(love);
 const order: NewOrder = { writer: "frank", language: "English", context: "" };
 
 /** Stands in for Claude on the page around the preview. */
-const asked: { input: string; options: { signal?: AbortSignal; modelTier?: string; cache?: boolean } }[] = [];
-let answer: (onText: (text: string) => void, signal?: AbortSignal) => Promise<{ text: string; truncated: boolean }>;
+const asked: { input: string; turns: number; options: { signal?: AbortSignal; modelTier?: string; cache?: boolean } }[] = [];
+let answer: (onText: (text: string) => void, signal?: AbortSignal, soFar?: string) => Promise<{ text: string; truncated: boolean }>;
 let notes: () => unknown;
 /** What it does when it's asked to take notes on part of a long chat. */
 let takeNotes: (input: string, signal?: AbortSignal) => Promise<{ text: string; truncated: boolean }>;
 let busy = { now: 0, most: 0 };
 const sample: Sample = Object.assign(
-  async (input: string, options: Parameters<Sample>[1] = {}) => {
-    asked.push({ input, options });
+  async (given: Parameters<Sample>[0], options: Parameters<Sample>[1] = {}) => {
+    const turns = typeof given === "string" ? [{ role: "user", content: given }] : given;
+    const input = turns.map((t) => t.content).join("");
+    asked.push({ input, turns: turns.length, options });
     busy.most = Math.max(busy.most, ++busy.now);
     try {
       if (isReading(input)) return await takeNotes(input, options.signal);
-      return await answer((text) => options.onText?.({ text }), options.signal);
+      return await answer((text) => options.onText?.({ text }), options.signal, turns.find((t) => t.role === "assistant")?.content);
     } finally {
       busy.now--;
     }
@@ -239,9 +241,39 @@ describe("the preview, without a server", () => {
     expect(await finished(id)).toMatchObject({ status: "done", counted: false });
   });
 
-  it("doesn't pass off half a report as a whole one", async () => {
-    answer = async () => ({ text: love.report.slice(0, 3000), truncated: true });
+  it("goes on with a report that was cut off, from the paragraph it stopped in", async () => {
+    const whole = love.report;
+    const shown: string[] = [];
+    answer = async (onText, _signal, soFar = "") => {
+      const rest = whole.slice(soFar ? soFar.length + 2 : 0);
+      onText(rest.slice(0, 500));
+      shown.push(soFar);
+      return { text: rest.slice(0, 2500), truncated: rest.length > 2500 };
+    };
+    const view = await finished(await backend.order(await backend.saveChat(chat), order));
+    expect(view).toMatchObject({ status: "done", counted: false });
+    expect(asked.map((a) => a.turns)).toEqual([1, 3, 3, 3].slice(0, asked.length));
+    expect(asked.length).toBeGreaterThan(2);
+    // Nothing is lost and nothing is there twice.
+    expect(view.doc!.blocks).toEqual(sampleDoc(love).blocks);
+    expect(view.doc!.next).toHaveLength(3);
+    for (const soFar of shown.slice(1)) expect(whole.startsWith(soFar)).toBe(true);
+  });
+
+  it.each([
+    ["it never gets to the end", async () => ({ text: love.report.slice(0, 3000), truncated: true })],
+    ["there is nothing to go on from", async () => ({ text: "TITLE: You said", truncated: true })],
+    [
+      "there is no room left to go on",
+      async (_onText: unknown, _signal?: AbortSignal, soFar?: string) => {
+        if (soFar) throw { code: "prompt_too_large" };
+        return { text: love.report.slice(0, 3000), truncated: true };
+      },
+    ],
+  ])("doesn't pass off half a report as a whole one when %s", async (_, half) => {
+    answer = half;
     expect(await finished(await backend.order(await backend.saveChat(chat), order))).toMatchObject({ status: "failed", problem: expect.stringContaining("cut off") });
+    expect(asked.length).toBeLessThan(5);
   });
 
   it("stops asking when the report is deleted", async () => {
